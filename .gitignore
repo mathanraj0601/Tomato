@@ -8,3 +8,15 @@ wheels/
 
 # Virtual environments
 .venv
+*.env
+.env.*
+!.env.example
+
+# Local credentials and test artifacts
+.aws/
+*.pem
+*.key
+*.pfx
+*.p12
+.pytest_cache/
+pytest-cache-files-*/
