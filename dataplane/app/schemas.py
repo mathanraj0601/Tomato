@@ -13,6 +13,7 @@ Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 
 
 class TeamSettings(BaseModel):
+    hourly_token_limit: int = Field(strict=True, ge=0, le=2**63-1)
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
     rpm: int = Field(strict=True, gt=0, le=2147483647)
@@ -30,13 +31,12 @@ class TeamSettings(BaseModel):
 
 class EvalTeam(TeamSettings):
     rpm: int = Field(default=60, strict=True, gt=0, le=2147483647)
-    budget_inr: Money | None = None
+    budget_inr: Money
 
 
 class TeamCreate(TeamSettings):
     name: str = Field(min_length=1, max_length=255, pattern=r"^[^\x00]+$")
-    hourly_token_limit: int | None = Field(default=None, strict=True, ge=0, le=2**63-1)
-    hourly_budget_inr: Money | None = None
+    hourly_budget_inr: Money
     routing_policy: Policy = Field(default_factory=default_policy)
 
 

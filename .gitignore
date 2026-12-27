@@ -21,3 +21,35 @@ wheels/
 .pytest_cache/
 pytest-cache-files-*/
 node_modules/
+.rpm-test-*/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+*.log
+.coverage
+.coverage.*
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Local credentials and environment backups
+.envrc
+*.env.*
+!.env.example
+.npmrc
+*.p8
+*.jks
+credentials.json
+service-account*.json
+
+# Local editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

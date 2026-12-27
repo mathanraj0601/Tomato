@@ -12,11 +12,11 @@ router = APIRouter(prefix="/api/eval")
 
 
 @router.post("/team")
-async def create_eval_team(request: Request, response: Response, body: EvalTeam | None = None,
+async def create_eval_team(request: Request, response: Response, settings: EvalTeam,
                            session: AsyncSession = Depends(get_session)):
-    settings = body or EvalTeam()
     team = await issue_team(TeamCreate(
         name=f"eval-{uuid4().hex}", rpm=settings.rpm, hourly_budget_inr=settings.budget_inr,
+        hourly_token_limit=settings.hourly_token_limit,
         blocked_topics=settings.blocked_topics,
     ), request, session)
     response.headers["Cache-Control"] = "no-store"

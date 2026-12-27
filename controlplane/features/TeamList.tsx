@@ -146,10 +146,10 @@ const money = new Intl.NumberFormat("en-IN", {
 function InrBudget({ team }: { team: Team }) {
   const b = team.hourly_budget
   if (!b) return <small>Usage unavailable</small>
-  const limit = (n: number | null) => n == null ? "Unlimited" : money.format(n)
+  const limit = (n: number | null) => n == null ? "Not set" : money.format(n)
   return <div className="hourly-budget">
     <strong className={b.available_inr === 0 ? "budget-alert" : ""}>
-      {b.available_inr == null ? "Unlimited" : money.format(b.available_inr) + " left"}
+      {b.available_inr == null ? "Not set" : money.format(b.available_inr) + " left"}
     </strong>
     <small>{money.format(b.consumed_inr)} spent / {limit(b.budget_inr)}</small>
     <small>{money.format(b.reserved_inr)} reserved</small>

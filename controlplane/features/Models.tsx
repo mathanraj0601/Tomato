@@ -8,16 +8,14 @@ export function Models({ catalog: c }: { catalog: Catalog }) {
           <span>Assigned to active teams</span>
           <strong>{c.assigned_rpm} RPM</strong>
         </div>
-        <div>
-          <span>
-            Available to assign <span className="estimate-badge">Estimate</span>
-          </span>
-          <strong>
-            {c.available_rpm === null
-              ? "Unavailable"
-              : c.available_rpm + " RPM"}
-          </strong>
-        </div>
+        {c.available_rpm !== null && (
+          <div>
+            <span>
+              Available to assign <span className="estimate-badge">Estimate</span>
+            </span>
+            <strong>{c.available_rpm} RPM</strong>
+          </div>
+        )}
       </div>
       <div className="scroll">
         <table>
@@ -59,7 +57,7 @@ export function Models({ catalog: c }: { catalog: Catalog }) {
         </table>
       </div>
       <div className="footer muted">
-        One shared RPM limit per team. Estimates exclude revoked keys.
+        One shared RPM limit per team. Revoked keys are excluded.
       </div>
     </section>
   )

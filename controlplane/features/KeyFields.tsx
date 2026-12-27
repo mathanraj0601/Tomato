@@ -83,16 +83,15 @@ export function CreateKeyFields({
           />
           <span>requests / minute</span>
         </div>
-        <small>
-          {available === null
-            ? "Available RPM estimate unavailable."
-            : available +
-              " RPM available. " +
-              (Number(rpm) > available
-                ? "This exceeds the estimate. You can still create the key."
-                : Math.max(0, available - Number(rpm)) +
-                  " RPM remaining after assignment.")}
-        </small>
+        {available !== null && (
+          <small>
+            {available} RPM available.{" "}
+            {Number(rpm) > available
+              ? "This exceeds the estimate. You can still create the key."
+              : Math.max(0, available - Number(rpm)) +
+                " RPM remaining after assignment."}
+          </small>
+        )}
       </div>
       <div className="field">
         <label htmlFor="routing-policy">Routing policy</label>
@@ -103,20 +102,17 @@ export function CreateKeyFields({
           <option value="speed">Lowest latency</option>
           <option value="cheapest">Lowest cost</option>
         </select>
-        <small>Used for auto, unknown models and fallback.</small>
       </div>
       <div className="field">
         <label htmlFor="inr">Hourly budget (INR)</label>
         <input id="inr" type="number" min="0" step="0.01" max="9999999999.99"
-          placeholder="Unlimited" value={form.inr} onChange={(e) => form.setInr(e.target.value)} />
-        <small>Enter 0 to block paid calls. Leave blank for unlimited spending.</small>
+          required value={form.inr} onChange={(e) => form.setInr(e.target.value)} />
       </div>
       <div className="field">
         <label htmlFor="hourly-limit">Hourly token limit</label>
         <input id="hourly-limit" type="number" min="0" step="1"
-          max={Number.MAX_SAFE_INTEGER} placeholder="Unlimited"
+          max={Number.MAX_SAFE_INTEGER} required
           value={form.hourlyLimit} onChange={(e) => form.setHourlyLimit(e.target.value)} />
-        <small>Resets each UTC hour. Enter 0 to block model calls.</small>
       </div>
       <TopicEditor form={form} />
     </>

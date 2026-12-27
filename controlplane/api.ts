@@ -72,7 +72,7 @@ export function api(authorization: string, track: TrackRequest) {
   return {
     teams: () => request<Team[]>("teams"),
     models: () => request<Catalog>("models"),
-    create: (name: string, rpm: number, blocked_topics: string[], routing_policy: string, hourly_budget_inr: number | null, hourly_token_limit: number | null = null) =>
+    create: (name: string, rpm: number, blocked_topics: string[], routing_policy: string, hourly_budget_inr: number, hourly_token_limit: number) =>
       request<{ api_key: string }>("teams", {
         name,
         rpm,

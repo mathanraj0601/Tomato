@@ -33,14 +33,13 @@ Open the local URL printed by Vite. Its /v1 proxy points to 127.0.0.1 port 8000.
 
 Run npm run build and, with playwright-core and its Chromium installed, node smoke.cjs from controlplane. The browser test intercepts requests locally with fixtures. PLAYWRIGHT_PATH and CHROMIUM can point to existing installations. Run uv run pytest from dataplane for backend coverage.
 
-A new key appears once. If a create response is lost, refresh the list and revoke the inaccessible key before creating a replacement. The portal accepts optional hourly INR and token limits, saves a team routing policy and stores up to 50 unique topics per team.
+A new key appears once. If a create response is lost, refresh the list and revoke the inaccessible key before creating a replacement. The portal requires hourly INR and token limits, saves a team routing policy and stores up to 50 unique topics per team.
 
 ## Hourly tokens
 
 The API Keys page shows a snapshot of the current UTC hour. Refresh for the latest
 usage. Blue shows consumed tokens and amber shows active holds. Remaining tokens
-are calculated from the current limit minus both counters. A blank limit means
-unlimited. Zero pauses model calls when the limit takes effect.
+are calculated from the current limit minus both counters. Zero pauses model calls when the limit takes effect.
 
 Set both budgets during key creation. The table is read-only for budgets. Update existing values directly in PostgreSQL. Existing hourly records keep their limit until reset. GET /v1/teams returns hourly_budget with
 current counters, window_start, resets_at and the effective token_limit.

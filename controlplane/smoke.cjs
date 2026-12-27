@@ -75,6 +75,11 @@ async function run() {
     await page.fill("#team", "QA")
     await page.fill("#rpm", "12")
     const inr = page.locator("#inr")
+    for (const field of [inr, page.locator("#hourly-limit")]) {
+      assert.ok(await field.evaluate(input => input.validity.valueMissing))
+      await field.fill("0")
+      assert.ok(await field.evaluate(input => input.checkValidity()))
+    }
     for (const value of ["-1", "1.555"]) {
       await inr.fill(value)
       assert.equal(await inr.evaluate(input => input.checkValidity()), false)
@@ -101,7 +106,7 @@ async function run() {
     teams[0].hourly_budget.token_limit = null
     teams[0].hourly_budget.available_tokens = null
     await click("Refresh")
-    await page.getByText("Unlimited", {exact:true}).waitFor()
+    await page.getByText("Not set", {exact:true}).waitFor()
     await click("Revoke")
     await page.fill("#confirm", "QA")
     await withLoader(() => click("Revoke API key"))

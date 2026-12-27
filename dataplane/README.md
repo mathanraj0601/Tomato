@@ -30,7 +30,7 @@ retrieve it. PostgreSQL stores the SHA-256 digest and last four characters. Both
 ## Hourly token and INR budgets
 
 Use the control plane's Create API key dialog or include `"hourly_token_limit": 10000`
-in the team creation body. An omitted or null limit is unlimited. Zero blocks
+in the team creation body. Both hourly_token_limit and hourly_budget_inr are required. Zero blocks
 all model calls. The first attempt of each UTC hour snapshots the team's limit.
 Changing a team limit after that point affects the next hour.
 
@@ -205,13 +205,13 @@ appear in the list.
 
 ```powershell
 $base = "http://127.0.0.1:8000"
-$team = Invoke-RestMethod -Method Post -Uri "$base/api/eval/team" -ContentType application/json -Body '{"rpm":10,"budget_inr":100,"blocked_topics":[]}'
+$team = Invoke-RestMethod -Method Post -Uri "$base/api/eval/team" -ContentType application/json -Body '{"rpm":10,"budget_inr":100,"hourly_token_limit":10000,"blocked_topics":[]}'
 $providers = (Invoke-RestMethod "$base/api/eval/providers").providers
 $headers = @{Authorization="Bearer $($team.api_key)"; "X-Tomato-Chaos"="fail-provider=$($providers[0])"}
 Invoke-RestMethod -Method Post -Uri "$base/v1/chat/completions" -Headers $headers -ContentType application/json -Body '{"model":"auto","messages":[{"role":"user","content":"Hello"}]}'
 ```
 
-The team body is optional. Defaults are 60 RPM, unlimited hourly tokens and INR,
+The evaluation endpoint requires budget_inr and hourly_token_limit. Defaults are 60 RPM,
 no blocked topics and the configured default policy. For a deterministic failure
 test, request a model belonging to the targeted provider. The header fails only attempts routed to that provider on this request.
 Fallback needs another eligible provider. A simulated failure consumes no budget.

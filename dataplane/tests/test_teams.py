@@ -18,7 +18,7 @@ from app.schemas import TeamContext
 
 chat_body = {"model": "test", "messages": [{"role": "user", "content": "Hello"}]}
 pytestmark = pytest.mark.asyncio
-payload = {"name": " Engineering ", "rpm": 100}
+payload = {"name": " Engineering ", "rpm": 100, "hourly_budget_inr": 100, "hourly_token_limit": 100000}
 
 
 @pytest_asyncio.fixture
@@ -40,11 +40,13 @@ async def client(monkeypatch, cache, tmp_path):
     monkeypatch.setenv("TOMATO_ADMIN_USERNAME", "admin")
     monkeypatch.setenv("TOMATO_ADMIN_PASSWORD", "test")
     provider = AsyncMock()
+    provider.get_num_tokens_from_messages = lambda messages, **kwargs: 10
+    provider.get_num_tokens = lambda text: 5
     provider.async_client.create.return_value = ChatCompletion(
         id="test", object="chat.completion", created=1, model="test", choices=[]
     )
     monkeypatch.setitem(MODEL_REGISTRY, "test", {
-        "client": provider, "supports_streaming": True, "supports_tool_calling": True,
+        "max_input_tokens": 10000, "client": provider, "supports_streaming": True, "supports_tool_calling": True,
         "input_price_per_million": 1, "output_price_per_million": 1,
         "cached_input_price_per_million": 0, "cost_per_request": 0,
     })
@@ -101,7 +103,7 @@ async def test_issue_and_lookup(client, caplog):
         data = response.json()
         assert set(data) == {"name", "id", "rpm", "hourly_budget_inr", "routing_policy", "api_key", "blocked_topics", "hourly_token_limit"}
         assert data["name"] == "Engineering"
-        assert data["hourly_budget_inr"] is None
+        assert float(data["hourly_budget_inr"]) == 100
         assert data["api_key"].startswith("sk-tomato-")
         issued.append((data, rpm))
 
@@ -213,7 +215,7 @@ async def test_chat_team_identity_and_tools(client):
         attempt = (await db.scalars(select(Attempt).where(Attempt.request_id == request.id))).one()
         assert attempt.status == "completed" and attempt.attempt_number == 1
     provider = MODEL_REGISTRY["test"]["client"].async_client.create
-    provider.assert_awaited_once_with(**body)
+    provider.assert_awaited_once_with(**body, max_completion_tokens=1024)
     invalid = await client.post("/v1/chat/completions", headers=headers,
                                 json={**body, "extra_headers": {"Authorization": "override"}})
     assert invalid.status_code == 400
@@ -287,7 +289,7 @@ async def test_admin_lifecycle(client, monkeypatch):
             monkeypatch.delitem(MODEL_REGISTRY, name)
     monkeypatch.setitem(MODEL_REGISTRY["test"], "rpm", 25)
     initial = (await client.get("/v1/models")).json()
-    data = {"name": "QA", "rpm": 30, "hourly_budget_inr": 1, "blocked_topics": [" Politics "]}
+    data = {**payload, "name": "QA", "rpm": 30, "hourly_budget_inr": 1, "blocked_topics": [" Politics "]}
     created = (await client.post("/v1/teams", json=data)).json()
     assert float(created["hourly_budget_inr"]) == 1
     assert created["blocked_topics"] == ["Politics"]
@@ -517,7 +519,8 @@ async def test_hourly_rollback(client):
             db.add(ChatRequest(id=request_id, team_id=UUID(team["id"]), requested_model="test",
                                stream=False, started_at=now, status="started"))
         budget = HourlyBudget(db, request_id)
-        hold = await budget.reserve(300)
+        from decimal import Decimal
+        hold = await budget.reserve(300, estimated_usd=Decimal("0.01"))
         invalid = Attempt(id=uuid4(), request_id=request_id, attempt_number=1, model_name="test",
                           is_fallback=False, status="invalid", started_at=now, ended_at=now,
                           request_latency_ms=10, attempt_latency_ms=8)
@@ -534,7 +537,12 @@ async def test_budget_admin(client):
     from datetime import datetime, timezone
     from app.models import TeamHourlyBudget
 
-    for body in ({"name": "QA", "rpm": 1, "routing_policy": "unknown"}, {**payload, "monthly_budget": 0}):
+    for field in ("hourly_token_limit", "hourly_budget_inr"):
+        missing = payload.copy()
+        del missing[field]
+        for body in (missing, {**payload, field: None}, {**payload, field: ""}):
+            assert (await client.post("/v1/teams", json=body)).status_code == 422
+    for body in ({**payload, "routing_policy": "unknown"}, {**payload, "monthly_budget": 0}):
         assert (await client.post("/v1/teams", json=body)).status_code == 422
     team = (await client.post("/v1/teams", json={**payload, "hourly_token_limit": 1000})).json()
     url = f"/v1/teams/{team['id']}/hourly-budget"
@@ -544,7 +552,7 @@ async def test_budget_admin(client):
             window_start=datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0),
             consumed_tokens=300, reserved_tokens=100))
     row = next(t for t in (await client.get("/v1/teams")).json() if t["id"] == team["id"])
-    assert row["hourly_budget_inr"] is None
+    assert float(row["hourly_budget_inr"]) == 100
     assert row["hourly_token_limit"] == 1000
     assert row["hourly_budget"]["available_tokens"] == 600
 
@@ -579,17 +587,18 @@ async def test_eval_contract(evaluation, monkeypatch):
         assert (await off.get("/api/eval/providers")).status_code == 404
         assert (await off.post("/api/eval/team")).status_code == 404
     assert (await http.get("/api/eval/providers")).json() == {"providers": ["alpha"]}
-    created = await http.post("/api/eval/team")
+    assert (await http.post("/api/eval/team")).status_code == 422
+    created = await http.post("/api/eval/team", json={"budget_inr": 10, "hourly_token_limit": 5000})
     assert created.status_code == 200, created.text
     assert set(created.json()) == {"api_key"}
-    assert (await http.post("/api/eval/team", json={"budget_inr": -1})).status_code == 422
-    result = await http.post("/api/eval/team", json={"rpm": 5, "budget_inr": 0, "blocked_topics": ["Sports"]})
+    assert (await http.post("/api/eval/team", json={"budget_inr": -1, "hourly_token_limit":5000})).status_code == 422
+    result = await http.post("/api/eval/team", json={"rpm": 5, "hourly_token_limit": 5000, "budget_inr": 0, "blocked_topics": ["Sports"]})
     assert set(result.json()) == {"api_key"}
     async with AsyncSession(app.state.engine) as db:
         team = await resolve_team(db, result.json()["api_key"])
         assert team.rpm == 5 and team.blocked_topics == ["Sports"]
         row = await db.get(Team, team.team_id)
-        assert row.hourly_token_limit is None and row.hourly_budget_inr == 0
+        assert row.hourly_token_limit == 5000 and row.hourly_budget_inr == 0
 
 
 async def test_policy_and_inr(evaluation, client, monkeypatch):
@@ -635,7 +644,7 @@ async def test_request_local_chaos(evaluation, monkeypatch):
     monkeypatch.setitem(MODEL_REGISTRY, "alias", {**first, "quality_score": 10})
     monkeypatch.setitem(MODEL_REGISTRY, "second", {**first, "client":second, "provider":"beta"})
     assert (await http.get("/api/eval/providers")).json() == {"providers":["alpha","beta"]}
-    key = (await http.post("/api/eval/team", json={"budget_inr":1})).json()["api_key"]
+    key = (await http.post("/api/eval/team", json={"budget_inr":1, "hourly_token_limit":5000})).json()["api_key"]
     headers = {"Authorization":"Bearer " + key}
     body = {**chat_body, "max_tokens":20}
     response = await http.post("/v1/chat/completions", json=body,
@@ -663,7 +672,7 @@ async def test_zero_inr_and_timeout(evaluation, monkeypatch):
     create = first["client"].async_client.create
     create.side_effect = APITimeoutError(request=httpx.Request("POST", "https://example.test"))
     for cap in (0, 1):
-        key = (await http.post("/api/eval/team", json={"budget_inr":cap})).json()["api_key"]
+        key = (await http.post("/api/eval/team", json={"budget_inr":cap, "hourly_token_limit":5000})).json()["api_key"]
         response = await http.post("/v1/chat/completions",
             json={**chat_body, "max_tokens": 10, "fallback": False},
             headers={"Authorization": "Bearer " + key})

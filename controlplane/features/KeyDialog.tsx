@@ -38,8 +38,8 @@ export function KeyDialog({ team, client, catalog, close, refresh }: Props) {
       } else {
         const labels = topic.trim() ? [...topics, topic.trim()] : topics
         const result = await client.create(name.trim(), Number(rpm), labels, form.routingPolicy,
-          form.inr === "" ? null : Number(form.inr),
-          form.hourlyLimit === "" ? null : Number(form.hourlyLimit))
+          Number(form.inr),
+          Number(form.hourlyLimit))
         setSecret(result.api_key)
       }
       refresh()

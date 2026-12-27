@@ -2,7 +2,7 @@
 
 const number = new Intl.NumberFormat("en-US")
 const format = (limit: number | null) =>
-  limit === null ? "Unlimited" : number.format(limit)
+  limit === null ? "Not set" : number.format(limit)
 
 export function HourlyBudget({ team }: { team: Team }) {
   const b = team.hourly_budget
@@ -15,7 +15,7 @@ export function HourlyBudget({ team }: { team: Team }) {
     <div className="hourly-budget">
       <div className="row between">
         <strong className={exhausted ? "budget-alert" : ""}>
-          {limit === null ? "Unlimited" : limit === 0 ? "Paused" :
+          {limit === null ? "Not set" : limit === 0 ? "Paused" :
             exhausted ? "Exhausted" : number.format(b.available_tokens!) + " left"}
         </strong>
       </div>
