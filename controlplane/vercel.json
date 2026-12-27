@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/v1/models",
+      "destination": "https://tomato-beta-nine.vercel.app/v1/models"
+    },
+    {
+      "source": "/v1/teams",
+      "destination": "https://tomato-beta-nine.vercel.app/v1/teams"
+    },
+    {
+      "source": "/v1/teams/:id/revoke",
+      "destination": "https://tomato-beta-nine.vercel.app/v1/teams/:id/revoke"
+    }
+  ]
+}
