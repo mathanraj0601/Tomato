@@ -65,12 +65,12 @@ export function TeamList({
           </thead>
           <tbody>
             {rows.map((t) => (
-              <tr key={t.id}>
+              <tr key={t.id} data-status={t.status}>
                 <td>
                   <strong>{t.name}</strong>
                   <div className="row">
                     <small>{t.id}</small>
-                    <CopyValue value={t.id} />
+                    {t.status === "active" && <CopyValue value={t.id} />}
                   </div>
                 </td>
                 <td>
@@ -98,7 +98,7 @@ export function TeamList({
                       : "None"}
                   </div>
                 </td>
-                <td>
+                <td className="team-status">
                   <span
                     className={"status " + (t.status === "active" ? "" : "off")}
                   >
