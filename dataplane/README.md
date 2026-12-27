@@ -215,3 +215,29 @@ The team body is optional. Defaults are 60 RPM, unlimited hourly tokens and INR,
 no blocked topics and the configured default policy. For a deterministic failure
 test, request a model belonging to the targeted provider. The header fails only attempts routed to that provider on this request.
 Fallback needs another eligible provider. A simulated failure consumes no budget.
+
+## Semantic response cache
+
+Apply migration 0007 with `uv run alembic upgrade head` before starting this
+version, even when caching is disabled. Keep Upstash REST for RPM and model
+cooldowns. The optional cache requires a trusted Redis Search endpoint
+with FT commands and vector support.
+
+Set `SEMANTIC_CACHE_REDIS_URL` to a Redis connection URL (prefer `rediss://`),
+configure the existing topic embeddings, then set `SEMANTIC_CACHE_ENABLED=true`
+and restart. Startup probes Redis Search and LangChain creates the
+`tomato_semantic_cache` index. If setup fails, requests bypass caching until
+restart. The defaults are a fixed five-minute TTL and 0.1 cosine distance. Use a fresh
+dedicated index when switching embedding models.
+
+Redis stores the latest prompt and full response. A SHA-256 digest scopes
+matching to the team, prior conversation and other request parameters.
+Only the closest match is checked. An explicit model must match the stored
+model. Hits do not extend the TTL or check provider availability and token limits. Streaming, tools, detected PII, personalized requests and injected
+failures bypass caching. Personalization detection uses heuristics. Leave
+caching disabled for workloads that require strict user isolation within a team.
+
+`X-Cache-Status` reports `HIT`, `MISS` or `BYPASS`. A hit counts towards RPM
+and creates a completed request with no provider attempts or budget reservation.
+Set `TEST_REDIS_SEARCH_URL` to a disposable Redis Search endpoint to run the
+live similarity and expiration test in `tests/routing/test_semantic_cache.py`.

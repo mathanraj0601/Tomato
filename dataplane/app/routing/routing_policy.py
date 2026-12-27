@@ -189,3 +189,9 @@ async def resolve_eligible_model(
     if last_error is not None:
         raise last_error
     raise ValueError("No configured model supports this request.")
+
+
+def cached_model_eligible(model: str, requested: str) -> bool:
+    if model not in MODEL_REGISTRY:
+        return False
+    return requested not in MODEL_REGISTRY or requested == model

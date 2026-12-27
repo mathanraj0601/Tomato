@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.database import build_engine
+from app.semantic_cache import cache_lifespan
 from app.routing.models import config
 from app.routes.eval import router as eval_router
 from app.blocked_topics.helper import build_topic_filter
@@ -21,7 +22,9 @@ async def lifespan(app: FastAPI):
     try:
         app.state.topic_filter = build_topic_filter()
         initialize_models()
-        yield
+        async with cache_lifespan() as cache:
+            app.state.semantic_cache = cache
+            yield
     finally:
         if app.state.topic_filter is not None:
             await app.state.topic_filter.client.close()

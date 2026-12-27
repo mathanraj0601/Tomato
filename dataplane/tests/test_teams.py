@@ -696,3 +696,31 @@ async def test_tool_requests_preserve_caller_options(client):
             assert sent["reasoning_effort"] == options["reasoning_effort"]
         else:
             assert "reasoning_effort" not in sent
+
+
+async def test_cache_hit_completes_without_provider_or_budget(client, monkeypatch):
+    from app.routing.registry import MODEL_REGISTRY
+    from app.hourly_budget import HourlyBudget
+
+    backend = AsyncMock()
+    backend.alookup.return_value = None
+    monkeypatch.setattr(app.state, "semantic_cache", backend, raising=False)
+    team = (await client.post("/v1/teams", json=payload)).json()
+    headers = {"Authorization": "Bearer " + team["api_key"]}
+    first = await client.post("/v1/chat/completions", json=chat_body, headers=headers)
+    assert first.headers["X-Cache-Status"] == "MISS"
+    backend.alookup.return_value = backend.aupdate.await_args.kwargs["return_val"]
+    reserve = AsyncMock(side_effect=AssertionError("Cache hits must not reserve budget"))
+    monkeypatch.setattr(HourlyBudget, "reserve", reserve)
+    hit = await client.post("/v1/chat/completions", json=chat_body, headers=headers)
+    assert hit.headers["X-Cache-Status"] == "HIT"
+    assert hit.json() == first.json()
+    assert hit.headers["X-Request-ID"] != first.headers["X-Request-ID"]
+    MODEL_REGISTRY["test"]["client"].async_client.create.assert_awaited_once()
+    reserve.assert_not_called()
+    async with AsyncSession(app.state.engine) as session:
+        miss = await session.get(ChatRequest, UUID(first.headers["X-Request-ID"]))
+        cached = await session.get(ChatRequest, UUID(hit.headers["X-Request-ID"]))
+        assert miss.cache_status == "MISS" and not miss.cached
+        assert cached.status == "completed" and cached.cached and cached.cache_status == "HIT"
+        assert await session.scalar(select(Attempt).where(Attempt.request_id == cached.id)) is None

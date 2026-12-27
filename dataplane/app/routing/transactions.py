@@ -49,6 +49,11 @@ class RequestTransactions:
     attempts: list[Transaction] = field(default_factory=list)
     routing_policy: str | None = None
     fail_provider: str | None = None
+    cache_status: str = "BYPASS"
+
+    @property
+    def cached(self) -> bool:
+        return self.cache_status == "HIT"
 
     def start_attempt(self, model, request_context: RequestContext):
         row = Transaction(
@@ -107,6 +112,7 @@ async def finish_request(session: AsyncSession, history: RequestTransactions, st
         await session.execute(
             update(ChatRequest).where(ChatRequest.id == request_id, ChatRequest.status == "started").values(
                 status=status, status_code=history.status_code,
+                cached=history.cached, cache_status=history.cache_status,
                 ended_at=ended, request_latency_ms=latency,
             )
         )
@@ -137,4 +143,4 @@ async def persist_attempt(history, actual, *, terminal=False):
     if budget and budget.hold:
         row = history.attempts[-1]
         await budget.settle(budget.hold, Attempt(**attempt_values(row, row.status)),
-                            actual, terminal=terminal)
+                            actual, terminal=terminal, cache_status=history.cache_status)

@@ -5,6 +5,7 @@ from openai import APIConnectionError, APIStatusError
 
 from app.hourly_budget import BudgetExceeded, BudgetUnavailable
 from app.pii_redaction import InvalidPayload, redact_request
+from app.semantic_cache import lookup
 from app.blocked_topics.helper import InvalidTopicInput, check_blocked_topics
 from app.routing.request_helper import retry_after
 from app.routing.context_window import TokenLimitError, TokenizerUnavailable
@@ -19,11 +20,11 @@ from app.routing import router_log as log
 
 async def complete(body: dict, transactions: RequestTransactions, *,
                    topics=(), topic_filter=None, vector_session=None,
-                   redis_client=None) -> JSONResponse | StreamingResponse:
+                   redis_client=None, semantic_cache=None) -> JSONResponse | StreamingResponse:
 
     started = transactions.started
     request_id = transactions.request_id
-    headers = {"X-Request-ID": request_id}
+    headers = {"X-Request-ID": request_id, "X-Cache-Status": "BYPASS"}
 
     def error(status, message):
         log.request_error(request_id, started, status, message)
@@ -54,6 +55,7 @@ async def complete(body: dict, transactions: RequestTransactions, *,
     if type(body.get("n", 1)) is not int or body.get("n", 1) < 1:
         return error(400, "n must be a positive integer.")
 
+    original = body
     body = body.copy()
 
     fallback_enabled = body.pop("fallback", True)
@@ -70,7 +72,7 @@ async def complete(body: dict, transactions: RequestTransactions, *,
         body["stream_options"] = {**options, "include_usage": True}
 
     try:
-        body = await redact_request(body)
+        body, pii_detected = await redact_request(body)
     except InvalidPayload:
         return error(400, "Invalid user message content.")
     except Exception:
@@ -88,6 +90,16 @@ async def complete(body: dict, transactions: RequestTransactions, *,
             return error(503, "Topic filtering unavailable.")
         if blocked:
             return error(403, "This request is blocked by your team's topic policy.")
+
+    cache_entry, cached_response = await lookup(
+        backend=semantic_cache,
+        original=original,
+        history=transactions,
+        pii_detected=pii_detected,
+    )
+    headers["X-Cache-Status"] = transactions.cache_status
+    if cached_response is not None:
+        return JSONResponse(cached_response, headers=headers)
 
     request_context = RequestContext(
         redis_client=redis_client,
@@ -133,6 +145,8 @@ async def complete(body: dict, transactions: RequestTransactions, *,
             await report(transactions, model, result.usage, "completed", attempt_started=attempt_started)
         except BudgetUnavailable:
             return error(503, "Could not settle token usage.")
+        if cache_entry is not None:
+            await cache_entry.store(model, payload, request_id)
         return response
 
     async def events():

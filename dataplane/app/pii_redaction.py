@@ -1,6 +1,7 @@
 """Local redaction of user message text, adapted from the PII project."""
 
 import asyncio
+import re
 
 from presidio_analyzer import RecognizerResult
 from presidio_analyzer.predefined_recognizers import (
@@ -44,6 +45,13 @@ recognizers = (
 anonymizer = AnonymizerEngine()
 
 
+# Protect explicitly labeled numbers even when a typo fails checksum validation.
+LABELED_AADHAAR = re.compile(
+    r"\baadhaar(?:\s+(?:number|no\.?))?\s*[:#-]?\s*(\d{4}[ -]?\d{4}[ -]?\d{4})\b",
+    re.IGNORECASE,
+)
+
+
 def detect_pii(text: str) -> list[RecognizerResult]:
     results = []
     for recognizer in recognizers:
@@ -53,10 +61,29 @@ def detect_pii(text: str) -> list[RecognizerResult]:
         )
         results.extend(matches)
 
+    for match in LABELED_AADHAAR.finditer(text):
+        start, end = match.span(1)
+        if not any(r.entity_type == "IN_AADHAAR" and (r.start, r.end) == (start, end) for r in results):
+            results.append(RecognizerResult("IN_AADHAAR", start, end, 1.0))
     return results
 
 
-def redact_pii(text: str, *, thresholds=None) -> str:
+class PiiDetection:
+    def __init__(self):
+        self.detected = False
+
+
+def _business_identifier(text: str, match: RecognizerResult) -> bool:
+    prefix = text[max(0, match.start - 20):match.start]
+    value = text[match.start:match.end]
+    if match.entity_type == "PHONE_NUMBER" and re.fullmatch(r"\d{10}", value):
+        return bool(re.search(r"\border\s*#\s*$", prefix, re.IGNORECASE))
+    if match.entity_type == "IN_PAN":
+        return bool(re.search(r"\bsku\s+$", prefix, re.IGNORECASE))
+    return False
+
+
+def redact_pii(text: str, *, thresholds=None, detection: PiiDetection | None = None) -> str:
     if not text:
         return text
 
@@ -66,8 +93,11 @@ def redact_pii(text: str, *, thresholds=None) -> str:
 
     results = []
     for match in detect_pii(text):
+        if detection is not None:
+            detection.detected = True
         minimum_score = minimum_scores.get(match.entity_type, 0)
-        if match.score >= minimum_score:
+        # Ambiguous order/SKU identifiers still bypass shared caching.
+        if match.score >= minimum_score and not _business_identifier(text, match):
             result = AnonymizerResult(
                 entity_type=match.entity_type,
                 start=match.start,
@@ -86,7 +116,7 @@ def redact_pii(text: str, *, thresholds=None) -> str:
     return redacted.text
 
 
-def _redact_part(part: object) -> dict:
+def _redact_part(part: object, detection) -> dict:
     if not isinstance(part, dict):
         raise InvalidPayload
 
@@ -98,29 +128,35 @@ def _redact_part(part: object) -> dict:
     if part_type != "text" or not isinstance(text, str):
         raise InvalidPayload
 
-    return {**part, "text": redact_pii(text)}
+    return {**part, "text": redact_pii(text, detection=detection)}
 
 
-def _redact_content(content: object) -> str | list[dict]:
+def _redact_content(content: object, detection) -> str | list[dict]:
     if isinstance(content, str):
-        return redact_pii(content)
+        return redact_pii(content, detection=detection)
 
     if isinstance(content, list):
-        return [_redact_part(part) for part in content]
+        return [_redact_part(part, detection) for part in content]
 
     raise InvalidPayload
 
 
-def _sanitize(body: dict) -> dict:
+def _sanitize(body: dict) -> tuple[dict, bool]:
+    detection = PiiDetection()
     messages = []
     for message in body["messages"]:
         if message.get("role") == "user":
-            content = _redact_content(message.get("content"))
+            content = _redact_content(message.get("content"), detection)
             message = {**message, "content": content}
+        elif not detection.detected and isinstance(message.get("content"), str):
+            if detect_pii(message["content"]):
+                detection.detected = True
         messages.append(message)
 
-    return {**body, "messages": messages}
+    sanitized = {**body, "messages": messages}
+    return sanitized, detection.detected or sanitized != body
 
 
-async def redact_request(body: dict) -> dict:
+async def redact_request(body: dict) -> tuple[dict, bool]:
+    """Return the sanitized request and whether PII was detected or content changed."""
     return await asyncio.to_thread(_sanitize, body)

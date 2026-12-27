@@ -106,6 +106,8 @@ async def track_request(
         yield history
         if history.status_code != 200:
             status = "failed"
+        elif history.cached:
+            status = "completed"
         elif history.attempts and history.attempts[-1].status == "completed":
             status = "completed"
     except (asyncio.CancelledError, GeneratorExit):
@@ -139,6 +141,7 @@ async def chat_completions(
         topics=team.blocked_topics,
         topic_filter=getattr(request.app.state, "topic_filter", None),
         vector_session=session,
+        semantic_cache=getattr(request.app.state, "semantic_cache", None),
     )
     history.status_code = response.status_code
     return response

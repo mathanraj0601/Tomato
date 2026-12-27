@@ -1,6 +1,7 @@
 import os
 from math import isfinite
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -20,6 +21,9 @@ def topic_filter_settings() -> tuple[str, str, str, float, float] | None:
     threshold = os.getenv("TOPIC_SIMILARITY_THRESHOLD")
     if not base_url or not key or not model or not threshold:
         return None
+    endpoint = urlsplit(base_url)
+    if (endpoint.hostname or "").endswith(".ai.azure.com") and endpoint.path in ("", "/"):
+        base_url = endpoint._replace(path="/openai/v1/").geturl()
     timeout = float(os.getenv("TOPIC_TIMEOUT_SECONDS", "5"))
     if not -1 <= float(threshold) <= 1 or not isfinite(timeout) or timeout <= 0:
         raise ValueError("Invalid topic similarity threshold or timeout")

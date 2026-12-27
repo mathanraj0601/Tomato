@@ -33,7 +33,7 @@ def test_held_out():
 
 
 @pytest.mark.asyncio
-async def test_only_user_text_is_scanned():
+async def test_only_user_text_is_masked():
     args = {"name": EMAIL, "list": [EMAIL, 4, True, None]}
     body = {
         "model": "auto",
@@ -50,7 +50,8 @@ async def test_only_user_text_is_scanned():
     }
     original = deepcopy(body)
     with patch.object(pii, "detect_pii", wraps=pii.detect_pii) as detect:
-        safe = await pii.redact_request(body)
+        safe, detected = await pii.redact_request(body)
+    assert detected
     assert detect.call_count == 2
     assert body == original
     expected = deepcopy(original)

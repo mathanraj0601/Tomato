@@ -77,6 +77,8 @@ class ChatRequest(Base):
     team_id: Mapped[UUID] = mapped_column(ForeignKey("teams.id"), index=True)
     requested_model: Mapped[str]
     stream: Mapped[bool]
+    cached: Mapped[bool] = mapped_column(server_default=text("false"))
+    cache_status: Mapped[str | None] = mapped_column(String(10))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str]

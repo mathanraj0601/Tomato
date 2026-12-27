@@ -324,6 +324,7 @@ class HourlyBudget:
         actual: int | None,
         *,
         terminal: bool = False,
+        cache_status: str = "BYPASS",
     ) -> bool:
         """Settle one attempt. Repeated settlement of the same attempt returns False."""
         if actual is not None and (type(actual) is not int or actual < 0):
@@ -347,6 +348,7 @@ class HourlyBudget:
                 )
                 self.session.add(attempt)
                 if terminal:
+                    request.cache_status = cache_status
                     _finalize_request(request, attempt)
         except (SQLAlchemyError, PostgresError, OSError) as exc:
             raise BudgetUnavailable from exc
