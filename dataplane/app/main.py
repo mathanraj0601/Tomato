@@ -36,9 +36,17 @@ async def lifespan(app: FastAPI):
 
 def create_app():
     app = FastAPI(title="Tomato", lifespan=lifespan)
+
+    @app.get("/health")
+    async def health():
+        return {"status": "healthy"}
+
     app.include_router(teams_router)
     app.include_router(chat_router)
-    app.state.eval_enabled = os.getenv("TOMATO_EVAL_ENABLED", str(config.get("TOMATO_EVAL_ENABLED", ""))).strip().lower() == "true"
+    eval_setting = os.getenv("TOMATO_EVAL_ENABLED", config.get("TOMATO_EVAL_ENABLED") or "")
+    # Evaluation routes allow unauthenticated key creation.
+    on_vercel = os.getenv("VERCEL") == "1" or os.getenv("VERCEL_ENV") in {"preview", "production"}
+    app.state.eval_enabled = not on_vercel and eval_setting.strip().lower() == "true"
     if app.state.eval_enabled:
         app.include_router(eval_router)
     return app

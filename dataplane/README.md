@@ -25,7 +25,7 @@ $team = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/teams -Head
 ```
 
 Save `$team.api_key` securely. The response is the only opportunity to
-retrieve it. PostgreSQL stores the SHA-256 digest and last four characters. Both hourly limits are optional. Update existing limits directly in PostgreSQL.
+retrieve it. PostgreSQL stores the SHA-256 digest and last four characters. Both hourly limits are required. Update existing limits directly in PostgreSQL.
 
 ## Hourly token and INR budgets
 
@@ -114,14 +114,7 @@ A transient provider error with a valid Retry-After sets the expiry of
 the gateway returns HTTP 429 with the shortest remaining delay. Redis lookup
 errors allow normal selection. Team RPM enforcement remains independent.
 
-## Example client
-
-Set TOMATO_API_KEY to a team key in dataplane/.env. The client defaults to
-http://127.0.0.1:18080/v1. For the main.py server set TOMATO_BASE_URL to
-http://127.0.0.1:8000/v1. With both
-deployments configured, run `uv run python client.py` from this directory
-in a second terminal. This sends real requests to the local gateway, including normal, streaming, tool and policy examples. Provider
-charges may apply.
+For interactive examples, see the [client demo](../client-demo/README.md).
 
 ## Tests
 
