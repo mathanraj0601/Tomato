@@ -6,7 +6,7 @@ from openai import APIConnectionError, APIStatusError
 from app.hourly_budget import BudgetExceeded, BudgetUnavailable
 from app.pii_redaction import InvalidPayload, redact_request
 from app.semantic_cache import lookup
-from app.blocked_topics.helper import InvalidTopicInput, check_blocked_topics
+from app.blocked_topics.helper import InvalidTopicInput, TopicCheck, check_blocked_topics
 from app.routing.request_helper import retry_after
 from app.routing.context_window import TokenLimitError, TokenizerUnavailable
 from app.routing.request_context import RequestContext
@@ -78,11 +78,12 @@ async def complete(body: dict, transactions: RequestTransactions, *,
     except Exception:
         return error(503, "Request redaction unavailable.")
 
+    topic_check = TopicCheck()
     if topics:
         try:
             blocked = await check_blocked_topics(
                 body["messages"], transactions.team_id, topics, topic_filter,
-                vector_session=vector_session,
+                vector_session=vector_session, result=topic_check,
             )
         except InvalidTopicInput:
             return error(400, "Provide a nonempty user message within the embedding input limit.")
@@ -96,6 +97,7 @@ async def complete(body: dict, transactions: RequestTransactions, *,
         original=original,
         history=transactions,
         pii_detected=pii_detected,
+        vector=topic_check.vector,
     )
     headers["X-Cache-Status"] = transactions.cache_status
     if cached_response is not None:

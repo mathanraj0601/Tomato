@@ -19,7 +19,7 @@ export function App() {
       />
       <main aria-busy={busy}>
         {session && import.meta.env.DEV && page === "eval" ? (
-          <EvalTesting />
+          <EvalTesting catalog={session.catalog} />
         ) : session ? (
           <Dashboard
             {...session}

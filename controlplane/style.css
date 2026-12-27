@@ -284,6 +284,11 @@ html, body { margin: 0; min-height: 100%; background: #f7f8fa; }
 #tomato .eval-panel label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
 #tomato .eval-panel input { width: 100%; font-weight: 400; }
 #tomato .eval-panel label:last-child { grid-column: 1 / -1; }
+#tomato .chaos-test { grid-column: 1 / -1; overflow-wrap: anywhere; }
+#tomato .chaos-test select { width: 100%; }
+#tomato .chaos-test label:has(input[name="prompt"]) { grid-column: 1 / -1; }
+#tomato .chaos-test .fallback-switch { display: flex; align-items: center; cursor: pointer; }
+#tomato .chaos-test pre { max-height: 340px; overflow: auto; }
 #tomato .eval-result {
   padding: 16px; background: var(--bg); border-radius: 8px; color: var(--muted);
   border: 1px solid var(--line); font-size: 13px;

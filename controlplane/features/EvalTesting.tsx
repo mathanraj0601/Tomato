@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { Check, Copy, Send } from "lucide-react"
+import type { Catalog } from "../api"
+import { ChaosTest } from "./ChaosTest"
 
 type Result = {
   status: number
@@ -8,7 +10,10 @@ type Result = {
   key?: string
 }
 
-function Endpoint({ team = false }: { team?: boolean }) {
+function Endpoint({ team = false, onProviders }: {
+  team?: boolean
+  onProviders?: (providers: string[]) => void
+}) {
   const path = team ? "/api/eval/team" : "/api/eval/providers"
   const method = team ? "POST" : "GET"
   const [pending, setPending] = useState(false)
@@ -16,10 +21,17 @@ function Endpoint({ team = false }: { team?: boolean }) {
   const [visible, setVisible] = useState(false)
   const [copyLabel, setCopyLabel] = useState("Copy key")
 
-  async function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  useEffect(() => {
+    if (team) return
+    const controller = new AbortController()
+    send(undefined, controller.signal)
+    return () => controller.abort()
+  }, [team])
+
+  async function send(event?: FormEvent<HTMLFormElement>, signal?: AbortSignal) {
+    event?.preventDefault()
     if (pending) return
-    const fields = new FormData(event.currentTarget)
+    const fields = new FormData(event?.currentTarget)
     const body = team ? {
       rpm: Number(fields.get("rpm")),
       budget_inr: Number(fields.get("budget_inr")),
@@ -39,9 +51,11 @@ function Endpoint({ team = false }: { team?: boolean }) {
         credentials: "omit",
         headers: team ? { "Content-Type": "application/json" } : undefined,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(30000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
       })
       const data = await response.json().catch(() => null)
+      if (signal?.aborted) return
+      onProviders?.(response.ok && Array.isArray(data?.providers) ? data.providers : [])
       const status = response.status
       const ms = elapsed()
       if (!response.ok) {
@@ -57,11 +71,13 @@ function Endpoint({ team = false }: { team?: boolean }) {
         setResult({ status, ms, message: "Unexpected response. Check the local API and proxy." })
       }
     } catch {
+      if (signal?.aborted) return
+      onProviders?.([])
       setResult({ status: 0, ms: elapsed(), message: team
         ? "No response. Refresh API Keys before retrying to avoid creating a duplicate team."
         : "No response. Check that the local dataplane is running." })
     } finally {
-      setPending(false)
+      if (!signal?.aborted) setPending(false)
     }
   }
 
@@ -120,16 +136,18 @@ function Endpoint({ team = false }: { team?: boolean }) {
   )
 }
 
-export function EvalTesting() {
+export function EvalTesting({ catalog }: { catalog: Catalog }) {
+  const [providers, setProviders] = useState<string[]>([])
   return (
     <>
       <div className="page-head">
-        <h1>Eval testing</h1>
+        <h1>Eval Endpoint</h1>
         <p className="muted">Local dataplane · 127.0.0.1:8000</p>
       </div>
       <div className="eval-grid">
-        <Endpoint />
+        <Endpoint onProviders={setProviders} />
         <Endpoint team />
+        <ChaosTest models={catalog.models} providers={providers} />
       </div>
     </>
   )

@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI):
     try:
         app.state.topic_filter = build_topic_filter()
         initialize_models()
-        async with cache_lifespan() as cache:
+        async with cache_lifespan(app.state.redis, app.state.topic_filter) as cache:
             app.state.semantic_cache = cache
             yield
     finally:

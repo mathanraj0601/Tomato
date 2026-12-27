@@ -160,7 +160,7 @@ function TopicEditor({ form }: { form: KeyForm }) {
           </span>
         ))}
       </div>
-      <small>Topics are saved only. Semantic blocking is not active yet.</small>
+      <small>Requests are blocked when the latest user message closely matches a listed topic.</small>
     </div>
   )
 }

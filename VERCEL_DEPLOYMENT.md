@@ -28,27 +28,34 @@ Use the exact deployment names from the target Azure resource. Keep the evaluati
 
 Optional defaults are `GROK_PROVIDER=xAI`, `LUNA_PROVIDER=openai`, `GROK_BUDGET_OUTPUT_CAP=1024`, `LUNA_BUDGET_OUTPUT_CAP=1024` and `TOPIC_TIMEOUT_SECONDS=5`. Leave `TOPIC_EMBEDDING_VERSION` and `TOPIC_EMBEDDING_DIMENSIONS` absent unless explicitly configured. Omit unused settings instead of entering empty strings.
 
-Only enable caching with a separate Redis Search-compatible `SEMANTIC_CACHE_REDIS_URL`. The current Upstash REST service cannot provide FT commands. The cache defaults are `SEMANTIC_CACHE_TTL_SECONDS=300` and `SEMANTIC_CACHE_DISTANCE_THRESHOLD=0.1`.
+To enable native Upstash vector caching, set SEMANTIC_CACHE_ENABLED=true and leave SEMANTIC_CACHE_REDIS_URL unset. A dedicated Redis Search URL selects the alternative LangChain backend. The cache defaults are `SEMANTIC_CACHE_TTL_SECONDS=300` and `SEMANTIC_CACHE_DISTANCE_THRESHOLD=0.1`.
 
-## 3. Connect the portal
+## 3. Deploy the control plane without an environment file
 
-Deploy the API first. Use its stable HTTPS domain in a new `controlplane/vercel.json`. Replace the example hostname before committing.
+### 3.1 Prepare routing
 
-```json
-{
-  "rewrites": [
-    { "source": "/v1/:path*", "destination": "https://api.example.com/v1/:path*" }
-  ]
-}
-```
+Check [dataplane health](https://tomato-beta-nine.vercel.app/health) first. Expect HTTP 200. Confirm this hostname is the intended production API before forwarding credentials. The portal calls relative paths in `controlplane/api.ts`. Keep the existing Vite proxy for local development. The production routes are defined in `controlplane/vercel.json`. To preview the built portal against the live API, run `npm run build` followed by `npm exec -- vite preview --mode deployed --host 127.0.0.1` from `controlplane`. Creating or revoking a key in this preview changes production data. Regular `npm run dev` still uses the local API.
 
 The portal already fetches relative URLs. This [external rewrite](https://vercel.com/docs/rewrites) replaces the local Vite proxy in production. Keep authenticated routes uncached. Protect the portal and restrict direct access to admin routes on the backend, including rate limiting login attempts. Verify that any deployment protection permits intended API clients. Use separate staging routing or disable portal previews that would otherwise target production.
 
-Import the same repository as `tomato-controlplane`, root `controlplane`, framework Vite, build `npm run build`, output `dist`. No frontend environment secrets are needed. [Vite exposes VITE_ variables to browsers](https://vercel.com/docs/frameworks/frontend/vite).
+### 3.2 Build and import
+
+1. From `controlplane`, run `npm ci` and `npm run build`. Confirm `dist/index.html` exists. Commit the routing file and push it to the release branch.
+2. In Vercel, create a second project by importing `mathanraj0601/Tomato`. Leave the existing dataplane project unchanged.
+3. Name it `tomato-controlplane`. Select root directory `controlplane`, framework Vite, default install command, build command `npm run build` and output directory `dist`. Confirm the production branch is `develop` for this release.
+4. Leave environment variables empty. Enter admin credentials only through the sign-in screen. [Vite exposes VITE_ variables to browsers](https://vercel.com/docs/frameworks/frontend/vite).
+5. Deploy and record the portal production URL. The rewrite targets production on every deployment that includes it. Never enter production credentials in an untrusted preview.
+
+### 3.3 Verify and roll back
+
+1. Open the portal URL. Before signing in, request `/v1/models` and `/v1/teams` on the portal domain. Expect HTTP 401 from FastAPI. HTML or 404 indicates a routing issue.
+2. Sign in and refresh. In browser Network tools, confirm both requests return 200 JSON, stay on the portal origin and are not served from a shared cache. Check that Models shows both providers. Verify team limits and remaining capacity against current assignments.
+3. Check that both hourly fields are mandatory. On staging, create and revoke a disposable key and verify sign-out. Avoid changes to live teams during the production smoke test.
+4. If requests fail, compare the same path directly on the dataplane. Check the rewrite destination, deployment protection and authorization forwarding. If needed, restore the last working portal deployment. On the first release, restrict portal access until corrected. Leave the API and database unchanged.
 
 ## 4. Verify before rollout
 
 1. Check the build logs against [function size, duration and payload limits](https://vercel.com/docs/functions/limitations). Check cold starts and the longest expected streaming response including retries.
 2. Confirm unauthenticated `GET /v1/teams` returns 401 and `GET /api/eval/providers` returns 404. Sign in through the portal and check both models are configured and total RPM is 21. Available RPM depends on active teams.
-3. Use a staging key with both hourly budgets set. Verify a normal chat, streaming completion, rate limit, blocked topic, and budget settlement. Check that the request ID is present and caching reports BYPASS while disabled.
+3. Use a staging key with both hourly budgets set. Verify a normal chat, streaming completion, rate limit, blocked topic, and budget settlement. Check that the request ID is present and caching reports BYPASS while disabled. When enabled, verify a MISS followed by a HIT using an identical eligible prompt.
 4. The refund demo uses `GATEWAY_API_KEY` and `LUNA_MODEL` and currently hardcodes localhost. Point its base URL at the deployed API ending in `/v1`. Keep client keys off the Vercel projects.

@@ -213,17 +213,20 @@ Fallback needs another eligible provider. A simulated failure consumes no budget
 
 Apply migration 0007 with `uv run alembic upgrade head` before starting this
 version, even when caching is disabled. Keep Upstash REST for RPM and model
-cooldowns. The optional cache requires a trusted Redis Search endpoint
-with FT commands and vector support.
+cooldowns. For native Upstash vector caching, leave SEMANTIC_CACHE_REDIS_URL
+empty, configure the existing topic embeddings and set SEMANTIC_CACHE_ENABLED=true.
+Restart the gateway. Native mode uses the existing REST credentials. The optional
+LangChain backend requires a separate Redis Search URL with FT commands.
 
-Set `SEMANTIC_CACHE_REDIS_URL` to a Redis connection URL (prefer `rediss://`),
-configure the existing topic embeddings, then set `SEMANTIC_CACHE_ENABLED=true`
-and restart. Startup probes Redis Search and LangChain creates the
-`tomato_semantic_cache` index. If setup fails, requests bypass caching until
-restart. The defaults are a fixed five-minute TTL and 0.1 cosine distance. Use a fresh
-dedicated index when switching embedding models.
+Upstash stores vectors under tomato:semantic:index:<scope>:<window> and JSON
+under tomato:semantic:response:<scope>:<id>. Use SCAN with these prefixes to
+inspect them. Responses expire after 300 seconds by default. Indexes rotate
+once per TTL and expire at the end of the next window. A missing response
+always counts as a miss. The default distance of 0.1 requires an Upstash
+COSINE score of at least 0.95. Native mode reuses a single embedding for
+topic checks, lookup and insertion and does not store raw prompts as keys.
 
-Redis stores the latest prompt and full response. A SHA-256 digest scopes
+A SHA-256 digest scopes
 matching to the team, prior conversation and other request parameters.
 Only the closest match is checked. An explicit model must match the stored
 model. Hits do not extend the TTL or check provider availability and token limits. Streaming, tools, detected PII, personalized requests and injected

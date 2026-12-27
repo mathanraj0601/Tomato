@@ -14,6 +14,7 @@ from langchain_core.outputs import Generation
 from openai.types.chat import ChatCompletion
 
 from app.config import topic_filter_settings
+from app.upstash_cache import UpstashCache, RequestCache
 from app.routing.routing_policy import cached_model_eligible
 
 if TYPE_CHECKING:
@@ -67,19 +68,25 @@ def _connect(url, settings):
 
 
 @asynccontextmanager
-async def cache_lifespan():
+async def cache_lifespan(client=None, embedder=None):
     cache = None
     if os.getenv("SEMANTIC_CACHE_ENABLED", "").lower() == "true":
         try:
-            cache = await asyncio.to_thread(
-                _connect, os.environ["SEMANTIC_CACHE_REDIS_URL"], topic_filter_settings()
-            )
+            url = os.getenv("SEMANTIC_CACHE_REDIS_URL")
+            if url:
+                cache = await asyncio.to_thread(_connect, url, topic_filter_settings())
+            elif client is not None and embedder is not None:
+                ttl = int(os.getenv("SEMANTIC_CACHE_TTL_SECONDS", "300"))
+                distance = float(os.getenv("SEMANTIC_CACHE_DISTANCE_THRESHOLD", "0.1"))
+                if ttl <= 0 or not 0 <= distance <= 2:
+                    raise ValueError("Invalid semantic cache configuration")
+                cache = UpstashCache(client, embedder, ttl, distance)
         except Exception as exc:
             logger.warning("Semantic cache unavailable (%s)", type(exc).__name__)
     try:
         yield cache
     finally:
-        if cache is not None:
+        if cache is not None and not isinstance(cache, UpstashCache):
             try:
                 await cache.cache.adisconnect()
             finally:
@@ -127,7 +134,7 @@ def context_hash(team_id, body):
 
 @dataclass
 class CacheEntry:
-    backend: "RedisSemanticCache"
+    backend: "RedisSemanticCache | RequestCache"
     prompt: str
     llm_string: str
 
@@ -143,7 +150,7 @@ class CacheEntry:
             logger.warning("Cache write failed request_id=%s error=%s", request_id, type(exc).__name__)
 
 
-async def lookup(backend, original, history, pii_detected):
+async def lookup(backend, original, history, pii_detected, vector=None):
     started = perf_counter()
     reason = bypass_reason(original, history, pii_detected)
     model = None
@@ -152,6 +159,8 @@ async def lookup(backend, original, history, pii_detected):
             reason = reason or "disabled_or_unavailable"
             return None, None
 
+        if isinstance(backend, UpstashCache):
+            backend = backend.for_request(vector)
         entry = CacheEntry(
             backend=backend,
             prompt=original["messages"][-1]["content"],

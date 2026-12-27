@@ -62,7 +62,7 @@ export function Header({
               className={page === "eval" ? "active" : ""}
               onClick={() => setPage("eval")}
             >
-              Eval testing
+              Eval Endpoint
             </button>
           )}
         </nav>
