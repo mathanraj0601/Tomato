@@ -18,7 +18,7 @@ FastAPI, PostgreSQL and Redis power policy-based routing, rate limits, token and
 
 ## Demo access
 
-Evaluators can request the demo credentials from the project owner through the competition's private review channel. Please keep credentials out of public issues and comments.
+Please use the [Google Drive link](https://drive.google.com/file/d/1tcXj9H0unoMkk0Y-mh9Ch33RIzUmEwJ8/view?usp=sharing) to access the demo login credentials. Sign in with your Google account and request access if prompted.
 
 ## Try it
 
