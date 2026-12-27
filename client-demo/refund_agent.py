@@ -40,11 +40,11 @@ def main():
     load_dotenv()
     api_key = os.getenv("GATEWAY_API_KEY")
     if not api_key:
-        print("Set GATEWAY_API_KEY in client/.env to your gateway bearer token.")
+        print("Set GATEWAY_API_KEY in client-demo/.env to your gateway bearer token.")
         return
     model = init_chat_model(
         model=os.environ["LUNA_MODEL"], model_provider="openai",
-        base_url="http://127.0.0.1:8000/v1", api_key=api_key,
+        base_url=os.environ["GATEWAY_BASE_URL"], api_key=api_key,
         use_responses_api=False, max_retries=0, timeout=45, reasoning_effort="none",
     )
     agent = create_agent(model, tools=[check_refund_eligibility], system_prompt=SYSTEM)

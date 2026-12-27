@@ -7,19 +7,16 @@ from langchain.chat_models import init_chat_model
 
 load_dotenv()
 
-# Deliberately exceeds the router's temporary 20-token context window.
-PROMPT = """
-Write a ten-word
-""".strip()
+PROMPT = "Write a ten-word story about tomatoes."
 
 
 def ask(name: str, *, stream: bool):
     model = init_chat_model(
         model=name,
         model_provider="openai",
-        base_url="http://127.0.0.1:8001/v1",
+        base_url=os.environ["GATEWAY_BASE_URL"],
         use_responses_api=False,
-        api_key="local",
+        api_key=os.environ["GATEWAY_API_KEY"],
         max_retries=0,
     )
     print(f"\n{name} (stream={stream})", flush=True)
@@ -58,9 +55,9 @@ def ask_with_tool(name: str):
     model = init_chat_model(
         model=name,
         model_provider="openai",
-        base_url="http://127.0.0.1:8001/v1",
+        base_url=os.environ["GATEWAY_BASE_URL"],
         use_responses_api=False,
-        api_key="local",
+        api_key=os.environ["GATEWAY_API_KEY"],
         max_retries=0,
     )
     messages = [HumanMessage(content="Use the multiply tool to calculate 25 × 48.")]

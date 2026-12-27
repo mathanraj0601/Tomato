@@ -1,4 +1,14 @@
 import type { Catalog } from "../api"
+const columns = [
+  "Model / Provider",
+  "Tool calling",
+  "Streaming",
+  "Input / 1M",
+  "Output / 1M",
+  "Cached input / 1M",
+  "Status",
+]
+
 export function Models({ catalog: c }: { catalog: Catalog }) {
   const price = (v: number | null) => (v == null ? "—" : v.toFixed(2))
   return (
@@ -21,15 +31,7 @@ export function Models({ catalog: c }: { catalog: Catalog }) {
         <table>
           <thead>
             <tr>
-              {[
-                "Model / Provider",
-                "Tool calling",
-                "Streaming",
-                "Input / 1M",
-                "Output / 1M",
-                "Cached input / 1M",
-                "Status",
-              ].map((h) => (
+              {columns.map((h) => (
                 <th key={h}>{h}</th>
               ))}
             </tr>
@@ -37,16 +39,16 @@ export function Models({ catalog: c }: { catalog: Catalog }) {
           <tbody>
             {c.models.map((m) => (
               <tr key={m.id}>
-                <td>
+                <td data-label={columns[0]}>
                   <span className="model-name">{m.id}</span>
                   <span className="model-subtitle">{m.provider}</span>
                 </td>
-                <td>{m.supports_tool_calling ? "Yes" : "No"}</td>
-                <td>{m.supports_streaming ? "Yes" : "No"}</td>
-                <td>{price(m.input_price_per_million)}</td>
-                <td>{price(m.output_price_per_million)}</td>
-                <td>{price(m.cached_input_price_per_million)}</td>
-                <td>
+                <td data-label={columns[1]}>{m.supports_tool_calling ? "Yes" : "No"}</td>
+                <td data-label={columns[2]}>{m.supports_streaming ? "Yes" : "No"}</td>
+                <td data-label={columns[3]}>{price(m.input_price_per_million)}</td>
+                <td data-label={columns[4]}>{price(m.output_price_per_million)}</td>
+                <td data-label={columns[5]}>{price(m.cached_input_price_per_million)}</td>
+                <td data-label={columns[6]}>
                   <span className={"status " + (m.enabled ? "" : "off")}>
                     {m.enabled ? "Configured" : "Unavailable"}
                   </span>

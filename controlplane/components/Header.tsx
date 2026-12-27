@@ -1,4 +1,4 @@
-export type Page = "keys" | "models" | "eval"
+export type Page = "keys" | "models" | "dashboard" | "eval"
 
 export function Header({
   signedIn,
@@ -56,6 +56,12 @@ export function Header({
             onClick={() => setPage("models")}
           >
             Models
+          </button>
+          <button
+            className={page === "dashboard" ? "active" : ""}
+            onClick={() => setPage("dashboard")}
+          >
+            Dashboard
           </button>
           <button
             className={page === "eval" ? "active" : ""}

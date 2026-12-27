@@ -737,3 +737,40 @@ async def test_cache_hit_completes_without_provider_or_budget(client, monkeypatc
         assert miss.cache_status == "MISS" and not miss.cached
         assert cached.status == "completed" and cached.cached and cached.cache_status == "HIT"
         assert await session.scalar(select(Attempt).where(Attempt.request_id == cached.id)) is None
+
+
+async def test_cache_dashboard(client, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from uuid import uuid4
+
+    now = datetime(2026, 1, 3, 10, tzinfo=timezone.utc)
+    monkeypatch.setattr("app.routes.teams.database_now", AsyncMock(return_value=now))
+    monkeypatch.setenv("SEMANTIC_CACHE_DISTANCE_THRESHOLD", "0.07")
+    path = "/v1/dashboard"
+    assert (await client.get(path, auth=("admin", "wrong"))).status_code == 401
+    empty = (await client.get(path)).json()
+    assert empty["last_24_hours"] == {"requests": 0, "hits": 0}
+    async with AsyncSession(app.state.engine) as session:
+        team = Team(id=uuid4(), name="Dashboard", rpm=1, api_key_hash=uuid4().hex)
+        session.add(team)
+        await session.flush()
+        for minutes, status in [
+            (0, "BYPASS"), (30, "HIT"), (31, "MISS"), (60, "HIT"),
+            (61, "MISS"), (240, "HIT"), (241, "MISS"), (1440, "HIT"),
+            (1441, "HIT"), (31 * 1440, "HIT"), (31 * 1440 + 1, "HIT"), (-1, "HIT"),
+        ]:
+            session.add(ChatRequest(
+                id=uuid4(), team_id=team.id, requested_model="auto", stream=False,
+                started_at=now - timedelta(minutes=minutes), cache_status=status,
+                status="completed", cached=status == "HIT",
+            ))
+        await session.commit()
+
+    response = await client.get(path)
+    assert response.headers["cache-control"] == "no-store"
+    data = response.json()
+    assert data["distance_threshold"] == 0.07
+    assert data["last_1_hour"] == {"requests": 4, "hits": 2}
+    assert data["last_4_hours"] == {"requests": 6, "hits": 3}
+    assert data["last_24_hours"] == {"requests": 8, "hits": 4}
+    assert data["last_31_days"] == {"requests": 10, "hits": 6}

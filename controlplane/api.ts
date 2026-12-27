@@ -40,6 +40,16 @@ export type Catalog = {
   total_rpm: number | null
 }
 
+export type CacheWindow = { requests: number; hits: number }
+export type CacheStats = {
+  as_of: string
+  distance_threshold: number | null
+  last_31_days: CacheWindow
+  last_1_hour: CacheWindow
+  last_4_hours: CacheWindow
+  last_24_hours: CacheWindow
+}
+
 type TrackRequest = <T>(run: () => Promise<T>) => Promise<T>
 
 export function api(authorization: string, track: TrackRequest) {
@@ -75,6 +85,7 @@ export function api(authorization: string, track: TrackRequest) {
       headers.set("Authorization", authorization)
       return fetch(path, { ...init, headers, redirect: "error" })
     },
+    dashboard: () => send<CacheStats>("dashboard"),
     teams: () => request<Team[]>("teams"),
     models: () => request<Catalog>("models"),
     create: (name: string, rpm: number, blocked_topics: string[], routing_policy: string, hourly_budget_inr: number, hourly_token_limit: number) =>

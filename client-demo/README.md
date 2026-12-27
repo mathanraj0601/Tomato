@@ -1,18 +1,18 @@
 # Client demo
 
-Run the refund agent with the Tomato dataplane listening on port 8000.
+The demo uses the deployed Tomato API. For local testing set GATEWAY_BASE_URL to http://127.0.0.1:8000/v1.
 From this folder in PowerShell, run the following once to create a local configuration.
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Set GATEWAY_API_KEY in .env to your team key. To reuse the original local
-configuration, copy the original client .env instead of the template.
+Set GATEWAY_API_KEY in .env to a team key for the configured gateway.
 
 ```powershell
 uv run --frozen python refund_agent.py
 ```
 
-Type exit to quit. The separate main.py examples retain the original client's
-port 8001 and local test credential.
+Try "Check refund eligibility for order ORD101 and user USR001." Type exit to quit.
+The separate main.py routing examples use the same settings and send multiple
+requests, so a 1 RPM key will encounter rate limits.

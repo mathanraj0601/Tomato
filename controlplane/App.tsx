@@ -4,6 +4,7 @@ import { Header, type Page } from "./components/Header"
 import { EvalTesting } from "./features/EvalTesting"
 import { LoadingOverlay } from "./components/LoadingOverlay"
 import { LoginForm } from "./features/LoginForm"
+import { CacheDashboard } from "./features/CacheDashboard"
 import { Dashboard } from "./features/Dashboard"
 
 export function App() {
@@ -18,7 +19,9 @@ export function App() {
         logout={logout}
       />
       <main aria-busy={busy}>
-        {session && page === "eval" ? (
+        {session && page === "dashboard" ? (
+          <CacheDashboard load={session.client.dashboard} />
+        ) : session && page === "eval" ? (
           <EvalTesting catalog={session.catalog} sendEval={session.client.sendEval} />
         ) : session ? (
           <Dashboard

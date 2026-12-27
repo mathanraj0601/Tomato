@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import generate_api_key, hash_api_key
 from app.database import get_session
 from app.blocked_topics.repository import prepare_topics, assign_topics
-from app.models import Team, TeamHourlyBudget
+from app.models import ChatRequest, Team, TeamHourlyBudget
+from app.semantic_cache import cache_distance_threshold
 from app.hourly_budget import database_now
 from app.routing.registry import MODEL_REGISTRY
 from app.schemas import TeamCreate, TeamCreated
@@ -118,6 +119,42 @@ async def revoke(team_id: UUID, body: Revoke, actor: str = Depends(admin),
         await session.refresh(team)
         await session.commit()
     return summary(team)
+
+
+@router.get("/v1/dashboard")
+async def cache_dashboard(session: AsyncSession = Depends(get_session)):
+    now = await database_now(session)
+    windows = {
+        "last_1_hour": timedelta(hours=1),
+        "last_4_hours": timedelta(hours=4),
+        "last_24_hours": timedelta(hours=24),
+        "last_31_days": timedelta(days=31),
+    }
+    cache_hit = ChatRequest.cache_status == "HIT"
+    columns = []
+    for name, duration in windows.items():
+        in_window = ChatRequest.started_at >= now - duration
+        columns.extend([
+            func.count().filter(in_window).label(f"{name}_requests"),
+            func.count().filter(in_window, cache_hit).label(f"{name}_hits"),
+        ])
+
+    query = select(*columns).where(
+        ChatRequest.started_at.between(now - max(windows.values()), now)
+    )
+    totals = (await session.execute(query)).mappings().one()
+    try:
+        threshold = cache_distance_threshold()
+    except ValueError:
+        threshold = None
+
+    dashboard = {"as_of": now, "distance_threshold": threshold}
+    for name in windows:
+        dashboard[name] = {
+            "requests": totals[f"{name}_requests"],
+            "hits": totals[f"{name}_hits"],
+        }
+    return dashboard
 
 
 @router.get("/v1/models")

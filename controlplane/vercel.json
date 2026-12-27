@@ -13,6 +13,10 @@
       "destination": "https://tomato-beta-nine.vercel.app/v1/chat/completions"
     },
     {
+      "source": "/v1/dashboard",
+      "destination": "https://tomato-beta-nine.vercel.app/v1/dashboard"
+    },
+    {
       "source": "/v1/models",
       "destination": "https://tomato-beta-nine.vercel.app/v1/models"
     },

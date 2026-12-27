@@ -29,6 +29,13 @@ TOOL_FIELDS = {"tools", "tool_choice", "functions", "function_call", "parallel_t
 IDENTITY_FIELDS = {"user", "metadata", "safety_identifier", "prompt_cache_key", "store"}
 
 
+def cache_distance_threshold() -> float:
+    distance = float(os.getenv("SEMANTIC_CACHE_DISTANCE_THRESHOLD", "0.1"))
+    if not 0 <= distance <= 2:
+        raise ValueError("Invalid semantic cache distance threshold")
+    return distance
+
+
 def _connect(url, settings):
     from langchain_openai import OpenAIEmbeddings
     from langchain_redis import RedisSemanticCache
@@ -49,8 +56,8 @@ def _connect(url, settings):
             check_embedding_ctx_length=False,
         )
         ttl = int(os.getenv("SEMANTIC_CACHE_TTL_SECONDS", "300"))
-        distance = float(os.getenv("SEMANTIC_CACHE_DISTANCE_THRESHOLD", "0.1"))
-        if ttl <= 0 or not 0 <= distance <= 2:
+        distance = cache_distance_threshold()
+        if ttl <= 0:
             raise ValueError("Invalid semantic cache configuration")
         cache = RedisSemanticCache(
             embeddings=embeddings,
@@ -77,8 +84,8 @@ async def cache_lifespan(client=None, embedder=None):
                 cache = await asyncio.to_thread(_connect, url, topic_filter_settings())
             elif client is not None and embedder is not None:
                 ttl = int(os.getenv("SEMANTIC_CACHE_TTL_SECONDS", "300"))
-                distance = float(os.getenv("SEMANTIC_CACHE_DISTANCE_THRESHOLD", "0.1"))
-                if ttl <= 0 or not 0 <= distance <= 2:
+                distance = cache_distance_threshold()
+                if ttl <= 0:
                     raise ValueError("Invalid semantic cache configuration")
                 cache = UpstashCache(client, embedder, ttl, distance)
         except Exception as exc:

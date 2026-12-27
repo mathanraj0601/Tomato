@@ -4,6 +4,18 @@ import type { Team } from "../api"
 import { HourlyBudget } from "./HourlyBudget"
 import { CopyValue } from "../components/CopyValue"
 
+const columns = [
+  "Team / ID",
+  "API key",
+  "RPM",
+  "Policy",
+  "Hourly INR",
+  "Hourly tokens",
+  "Blocked topics",
+  "Status",
+  "Action",
+]
+
 export function TeamList({
   teams,
   onRevoke,
@@ -51,17 +63,7 @@ export function TeamList({
         <table>
           <thead>
             <tr>
-              {[
-                "Team / ID",
-                "API key",
-                "RPM",
-                "Policy",
-                "Hourly INR",
-                "Hourly tokens",
-                "Blocked topics",
-                "Status",
-                "Action",
-              ].map((h) => (
+              {columns.map((h) => (
                 <th key={h}>{h}</th>
               ))}
             </tr>
@@ -69,28 +71,28 @@ export function TeamList({
           <tbody>
             {rows.map((t) => (
               <tr key={t.id} data-status={t.status}>
-                <td>
+                <td data-label={columns[0]}>
                   <strong>{t.name}</strong>
                   <div className="row">
                     <small>{t.id}</small>
                     {t.status === "active" && <CopyValue value={t.id} />}
                   </div>
                 </td>
-                <td>
+                <td data-label={columns[1]}>
                   <code>{t.masked_key}</code>
                 </td>
-                <td className="team-rpm">
+                <td data-label={columns[2]} className="team-rpm">
                   {t.rpm}
                   <small>
                     {t.status === "active" ? "Shared limit" : "Previous limit"}
                   </small>
                 </td>
-                <td>{t.routing_policy}</td>
-                <td><InrBudget team={t} /></td>
-                <td>
+                <td data-label={columns[3]}>{t.routing_policy}</td>
+                <td data-label={columns[4]}><InrBudget team={t} /></td>
+                <td data-label={columns[5]}>
                   <HourlyBudget team={t} />
                 </td>
-                <td>
+                <td data-label={columns[6]}>
                   <div className="tags">
                     {t.blocked_topics.length
                       ? t.blocked_topics.map((x) => (
@@ -101,14 +103,14 @@ export function TeamList({
                       : "None"}
                   </div>
                 </td>
-                <td className="team-status">
+                <td data-label={columns[7]} className="team-status">
                   <span
                     className={"status " + (t.status === "active" ? "" : "off")}
                   >
                     {t.status === "active" ? "Active" : "Revoked"}
                   </span>
                 </td>
-                <td>
+                <td data-label={columns[8]}>
                   {t.status === "active" ? (
                     <button className="danger" onClick={() => onRevoke(t)}>
                       <Ban size={15} />
