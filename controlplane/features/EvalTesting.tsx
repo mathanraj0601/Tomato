@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { Check, Copy, Send } from "lucide-react"
-import type { Catalog } from "../api"
+import type { api, Catalog } from "../api"
 import { ChaosTest } from "./ChaosTest"
+
+type SendEval = ReturnType<typeof api>["sendEval"]
 
 type Result = {
   status: number
@@ -10,7 +12,8 @@ type Result = {
   key?: string
 }
 
-function Endpoint({ team = false, onProviders }: {
+function Endpoint({ team = false, onProviders, sendEval }: {
+  sendEval: SendEval
   team?: boolean
   onProviders?: (providers: string[]) => void
 }) {
@@ -45,7 +48,7 @@ function Endpoint({ team = false, onProviders }: {
     const start = performance.now()
     const elapsed = () => Math.round(performance.now() - start)
     try {
-      const response = await fetch(path, {
+      const response = await sendEval(path, {
         method,
         cache: "no-store",
         credentials: "omit",
@@ -60,7 +63,7 @@ function Endpoint({ team = false, onProviders }: {
       const ms = elapsed()
       if (!response.ok) {
         const message = status === 404
-          ? "Enable TOMATO_EVAL_ENABLED in dataplane/.env and restart the local API."
+          ? "Enable TOMATO_EVAL_ENABLED on the dataplane and redeploy or restart it."
           : JSON.stringify(data?.detail ?? response.statusText, null, 2)
         setResult({ status, ms, message })
       } else if (team && typeof data?.api_key === "string" && data.api_key) {
@@ -75,7 +78,7 @@ function Endpoint({ team = false, onProviders }: {
       onProviders?.([])
       setResult({ status: 0, ms: elapsed(), message: team
         ? "No response. Refresh API Keys before retrying to avoid creating a duplicate team."
-        : "No response. Check that the local dataplane is running." })
+        : "No response. Check that the dataplane is running." })
     } finally {
       if (!signal?.aborted) setPending(false)
     }
@@ -136,18 +139,18 @@ function Endpoint({ team = false, onProviders }: {
   )
 }
 
-export function EvalTesting({ catalog }: { catalog: Catalog }) {
+export function EvalTesting({ catalog, sendEval }: { catalog: Catalog; sendEval: SendEval }) {
   const [providers, setProviders] = useState<string[]>([])
   return (
     <>
       <div className="page-head">
         <h1>Eval Endpoint</h1>
-        <p className="muted">Local dataplane · 127.0.0.1:8000</p>
+        <p className="muted">Admin access only. Tests use the connected dataplane.</p>
       </div>
       <div className="eval-grid">
-        <Endpoint onProviders={setProviders} />
-        <Endpoint team />
-        <ChaosTest models={catalog.models} providers={providers} />
+        <Endpoint sendEval={sendEval} onProviders={setProviders} />
+        <Endpoint team sendEval={sendEval} />
+        <ChaosTest sendEval={sendEval} models={catalog.models} providers={providers} />
       </div>
     </>
   )

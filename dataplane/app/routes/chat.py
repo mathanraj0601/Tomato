@@ -10,7 +10,8 @@ from app.routing.transactions import RequestTransactions, start_request, finish_
 from asyncpg import PostgresError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from app.schemas import TeamContext
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, HTTPBasic
+from app.routes.teams import admin
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +24,7 @@ from app.redis import RedisClient, RedisUnavailable, get_redis
 
 router = APIRouter()
 bearer = HTTPBearer(auto_error=False)
+eval_auth = HTTPBasic()
 
 
 def _unauthorized() -> HTTPException:
@@ -50,11 +52,25 @@ def _enforce_rpm_limit(allowed: bool, minute: int) -> None:
 
 
 async def require_team(
+    request: Request,
+    response: Response,
     client: RedisClient | None = Depends(get_redis),
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: AsyncSession = Depends(get_session),
 ) -> TeamContext:
-    api_key = _require_api_key(credentials)
+    if "X-Tomato-Chaos" in request.headers:
+        if not getattr(request.app.state, "eval_enabled", False):
+            raise HTTPException(403, "Evaluation is disabled.")
+        admin(response, await eval_auth(request))
+        api_key = request.headers.get("X-Tomato-Team-Key")
+        if not api_key:
+            raise _unauthorized()
+        action, _, provider = request.headers["X-Tomato-Chaos"].partition("=")
+        if action != "fail-provider" or provider not in provider_names():
+            raise HTTPException(400, "Invalid evaluation provider.")
+        request.state.fail_provider = provider
+    else:
+        api_key = _require_api_key(credentials)
     minute = current_minute()
     try:
         # Release the database connection before Redis and long provider streams.
@@ -130,10 +146,7 @@ async def chat_completions(
     client: RedisClient | None = Depends(get_redis),
 ) -> Response:
     history.routing_policy = getattr(team, "routing_policy", None)
-    if getattr(request.app.state, "eval_enabled", False):
-        action, separator, provider = request.headers.get("X-Tomato-Chaos", "").partition("=")
-        if action == "fail-provider" and separator and provider in provider_names():
-            history.fail_provider = provider
+    history.fail_provider = getattr(request.state, "fail_provider", None)
     response = await complete(
         body=body or {},
         transactions=history,

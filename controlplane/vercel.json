@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/api/eval/providers",
+      "destination": "https://tomato-beta-nine.vercel.app/api/eval/providers"
+    },
+    {
+      "source": "/api/eval/team",
+      "destination": "https://tomato-beta-nine.vercel.app/api/eval/team"
+    },
+    {
+      "source": "/v1/chat/completions",
+      "destination": "https://tomato-beta-nine.vercel.app/v1/chat/completions"
+    },
+    {
       "source": "/v1/models",
       "destination": "https://tomato-beta-nine.vercel.app/v1/models"
     },

@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.routes.teams import issue_team
+from app.routes.teams import admin, issue_team
 from app.routing.registry import provider_names
 from app.schemas import EvalTeam, TeamCreate
 
-router = APIRouter(prefix="/api/eval")
+router = APIRouter(prefix="/api/eval", dependencies=[Depends(admin)])
 
 
 @router.post("/team")

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react"
 import { Send } from "lucide-react"
-import type { Catalog } from "../api"
+import type { api, Catalog } from "../api"
 
-type Props = { models: Catalog["models"]; providers: string[] }
+type Props = { sendEval: ReturnType<typeof api>["sendEval"]; models: Catalog["models"]; providers: string[] }
 type ResponseInfo = {
   status: number
   ms: number
@@ -13,7 +13,7 @@ type ResponseInfo = {
 
 const path = "/v1/chat/completions"
 
-export function ChaosTest({ models, providers }: Props) {
+export function ChaosTest({ sendEval, models, providers }: Props) {
   const enabled = models.filter(model => model.enabled)
   const [model, setModel] = useState(enabled[0]?.id ?? "auto")
   const [override, setOverride] = useState("")
@@ -38,7 +38,7 @@ export function ChaosTest({ models, providers }: Props) {
     setPending(true)
     const start = performance.now()
     try {
-      const response = await fetch(path, {
+      const response = await sendEval(path, {
         method: "POST",
         credentials: "omit",
         cache: "no-store",
@@ -46,7 +46,7 @@ export function ChaosTest({ models, providers }: Props) {
         signal: AbortSignal.timeout(90000),
         headers: {
           "Content-Type": "application/json",
-          Authorization: "Bearer " + key,
+          "X-Tomato-Team-Key": key,
           "X-Tomato-Chaos": "fail-provider=" + provider,
         },
         body: JSON.stringify({
@@ -64,7 +64,7 @@ export function ChaosTest({ models, providers }: Props) {
         json: data === null ? "No JSON response." : JSON.stringify(data, null, 2),
       })
     } catch {
-      setError("No response. Check the local dataplane and refresh the provider list.")
+      setError("No response. Check the dataplane and refresh the provider list.")
     } finally {
       setPending(false)
     }

@@ -57,14 +57,12 @@ export function Header({
           >
             Models
           </button>
-          {import.meta.env.DEV && (
-            <button
-              className={page === "eval" ? "active" : ""}
-              onClick={() => setPage("eval")}
-            >
-              Eval Endpoint
-            </button>
-          )}
+          <button
+            className={page === "eval" ? "active" : ""}
+            onClick={() => setPage("eval")}
+          >
+            Eval Endpoint
+          </button>
         </nav>
       )}
     </header>

@@ -575,6 +575,7 @@ async def evaluation(client, monkeypatch):
                  quality_score=5, default_latency_ms=1)
     first["client"].get_num_tokens_from_messages = Mock(return_value=10)
     async with AsyncClient(transport=ASGITransport(app=target), base_url="http://eval") as http:
+        http.headers["Authorization"] = "Basic YWRtaW46dGVzdA=="
         yield http, first
 
 
@@ -647,8 +648,11 @@ async def test_request_local_chaos(evaluation, monkeypatch):
     key = (await http.post("/api/eval/team", json={"budget_inr":1, "hourly_token_limit":5000})).json()["api_key"]
     headers = {"Authorization":"Bearer " + key}
     body = {**chat_body, "max_tokens":20}
+    chaos = {"X-Tomato-Chaos": "fail-provider=alpha"}
+    denied = await http.post("/v1/chat/completions", json=body, headers={**headers, **chaos})
+    assert denied.status_code == 401
     response = await http.post("/v1/chat/completions", json=body,
-                               headers={**headers, "X-Tomato-Chaos":"fail-provider=alpha"})
+                               headers={**chaos, "X-Tomato-Team-Key": key})
     assert response.json()["model"] == "second"
     first["client"].async_client.create.assert_not_awaited()
     async with AsyncSession(app.state.engine) as db:

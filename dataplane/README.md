@@ -189,7 +189,7 @@ The migration preserves old token counts in legacy_monthly_budget for rollback.
 Existing teams start without an INR cap. Only new hourly rows pick up changed caps.
 
 Set TOMATO_EVAL_ENABLED=true only in an isolated evaluation deployment, then
-restart. This allows unauthenticated creation of usable keys. Leave it false
+restart. Evaluation routes and chaos requests require admin Basic authentication. Leave it false
 for normal operation. Disable it and revoke test keys after evaluation.
 Provider IDs default to `xAI` for Grok and `openai` for Luna. IDs are case-sensitive.
 Configure GROK_PROVIDER and LUNA_PROVIDER
@@ -198,9 +198,10 @@ appear in the list.
 
 ```powershell
 $base = "http://127.0.0.1:8000"
-$team = Invoke-RestMethod -Method Post -Uri "$base/api/eval/team" -ContentType application/json -Body '{"rpm":10,"budget_inr":100,"hourly_token_limit":10000,"blocked_topics":[]}'
-$providers = (Invoke-RestMethod "$base/api/eval/providers").providers
-$headers = @{Authorization="Bearer $($team.api_key)"; "X-Tomato-Chaos"="fail-provider=$($providers[0])"}
+$admin = @{Authorization="Basic $basic"}
+$team = Invoke-RestMethod -Headers $admin -Method Post -Uri "$base/api/eval/team" -ContentType application/json -Body '{"rpm":10,"budget_inr":100,"hourly_token_limit":10000,"blocked_topics":[]}'
+$providers = (Invoke-RestMethod -Headers $admin "$base/api/eval/providers").providers
+$headers = @{Authorization="Basic $basic"; "X-Tomato-Team-Key"=$team.api_key; "X-Tomato-Chaos"="fail-provider=$($providers[0])"}
 Invoke-RestMethod -Method Post -Uri "$base/v1/chat/completions" -Headers $headers -ContentType application/json -Body '{"model":"auto","messages":[{"role":"user","content":"Hello"}]}'
 ```
 

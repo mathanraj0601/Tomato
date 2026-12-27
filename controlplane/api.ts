@@ -70,6 +70,11 @@ export function api(authorization: string, track: TrackRequest) {
     return result
   }
   return {
+    sendEval: (path: "/api/eval/providers" | "/api/eval/team" | "/v1/chat/completions", init: RequestInit) => {
+      const headers = new Headers(init.headers)
+      headers.set("Authorization", authorization)
+      return fetch(path, { ...init, headers, redirect: "error" })
+    },
     teams: () => request<Team[]>("teams"),
     models: () => request<Catalog>("models"),
     create: (name: string, rpm: number, blocked_topics: string[], routing_policy: string, hourly_budget_inr: number, hourly_token_limit: number) =>

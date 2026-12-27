@@ -16,9 +16,9 @@ async def test_entrypoint_health():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("environment", ["preview", "production"])
-async def test_hosted_eval_routes_disabled(monkeypatch, environment):
+async def test_hosted_eval_requires_admin(monkeypatch, environment):
     monkeypatch.setenv("VERCEL_ENV", environment)
     monkeypatch.setenv("TOMATO_EVAL_ENABLED", "true")
     async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://test") as client:
-        assert (await client.get("/api/eval/providers")).status_code == 404
-        assert (await client.post("/api/eval/team")).status_code == 404
+        assert (await client.get("/api/eval/providers")).status_code == 401
+        assert (await client.post("/api/eval/team")).status_code == 401

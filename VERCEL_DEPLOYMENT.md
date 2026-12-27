@@ -24,7 +24,7 @@ Import the repo as `tomato-dataplane`, root `dataplane`, framework FastAPI. Keep
 | Topic policy | `TOPIC_EMBEDDING_BASE_URL`, `TOPIC_EMBEDDING_API_KEY`, `TOPIC_EMBEDDING_MODEL=text-embedding-3-small`, `TOPIC_SIMILARITY_THRESHOLD=0.9` (local baseline only) |
 | Production switches | `TOMATO_EVAL_ENABLED=false`, `SEMANTIC_CACHE_ENABLED=false` |
 
-Use the exact deployment names from the target Azure resource. Keep the evaluation routes disabled because they allow unauthenticated key creation. The local topic threshold missed full-sentence politics and crime examples. Calibrate with both blocked and allowed examples before relying on it. Preserve the embedding model/version used for existing database vectors or backfill the topic assignments.
+Use the exact deployment names from the target Azure resource. Set TOMATO_EVAL_ENABLED=true for admin-only evaluation and redeploy the API. Turn it off after testing. The local topic threshold missed full-sentence politics and crime examples. Calibrate with both blocked and allowed examples before relying on it. Preserve the embedding model/version used for existing database vectors or backfill the topic assignments.
 
 Optional defaults are `GROK_PROVIDER=xAI`, `LUNA_PROVIDER=openai`, `GROK_BUDGET_OUTPUT_CAP=1024`, `LUNA_BUDGET_OUTPUT_CAP=1024` and `TOPIC_TIMEOUT_SECONDS=5`. Leave `TOPIC_EMBEDDING_VERSION` and `TOPIC_EMBEDDING_DIMENSIONS` absent unless explicitly configured. Omit unused settings instead of entering empty strings.
 
@@ -56,6 +56,6 @@ The portal already fetches relative URLs. This [external rewrite](https://vercel
 ## 4. Verify before rollout
 
 1. Check the build logs against [function size, duration and payload limits](https://vercel.com/docs/functions/limitations). Check cold starts and the longest expected streaming response including retries.
-2. Confirm unauthenticated `GET /v1/teams` returns 401 and `GET /api/eval/providers` returns 404. Sign in through the portal and check both models are configured and total RPM is 21. Available RPM depends on active teams.
+2. Confirm unauthenticated `GET /v1/teams` returns 401 and `GET /api/eval/providers` returns 404 when disabled or 401 when enabled. Sign in through the portal and check both models are configured and total RPM is 21. Available RPM depends on active teams.
 3. Use a staging key with both hourly budgets set. Verify a normal chat, streaming completion, rate limit, blocked topic, and budget settlement. Check that the request ID is present and caching reports BYPASS while disabled. When enabled, verify a MISS followed by a HIT using an identical eligible prompt.
 4. The refund demo uses `GATEWAY_API_KEY` and `LUNA_MODEL` and currently hardcodes localhost. Point its base URL at the deployed API ending in `/v1`. Keep client keys off the Vercel projects.

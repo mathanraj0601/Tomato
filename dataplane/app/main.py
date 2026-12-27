@@ -44,9 +44,7 @@ def create_app():
     app.include_router(teams_router)
     app.include_router(chat_router)
     eval_setting = os.getenv("TOMATO_EVAL_ENABLED", config.get("TOMATO_EVAL_ENABLED") or "")
-    # Evaluation routes allow unauthenticated key creation.
-    on_vercel = os.getenv("VERCEL") == "1" or os.getenv("VERCEL_ENV") in {"preview", "production"}
-    app.state.eval_enabled = not on_vercel and eval_setting.strip().lower() == "true"
+    app.state.eval_enabled = eval_setting.strip().lower() == "true"
     if app.state.eval_enabled:
         app.include_router(eval_router)
     return app
