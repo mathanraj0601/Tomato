@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from app.redis import RedisClient
+
 
 @dataclass
 class RequestContext:
@@ -10,6 +12,7 @@ class RequestContext:
     routing_policy: str | None = None
     fallback_enabled: bool = True
     is_fallback: bool = False
+    redis_client: RedisClient | None = None
 
     def begin_fallback(self, primary_model: str) -> None:
         self.exclude(primary_model)

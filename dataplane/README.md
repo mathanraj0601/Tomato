@@ -106,7 +106,13 @@ uses the base request cost plus the price of 1,000 uncached input tokens and
 A transient provider error with a valid positive Retry-After skips immediate
 retries on that model. If fallback is enabled, the gateway can try an eligible
 alternate once. A final provider error retains its valid Retry-After delay.
-Each new request considers all configured models that meet its requirements.
+Routing checks Redis retry delays in a batch before ranking compatible models
+and counting tokens. A named primary checks only its own key. Fallback checks
+the remaining candidates again. Same-model retries recheck the individual key.
+A transient provider error with a valid Retry-After sets the expiry of
+`tomato:model:<model_name>:retry-after`. If all eligible models are waiting,
+the gateway returns HTTP 429 with the shortest remaining delay. Redis lookup
+errors allow normal selection. Team RPM enforcement remains independent.
 
 ## Example client
 

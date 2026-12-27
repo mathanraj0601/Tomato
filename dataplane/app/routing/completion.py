@@ -10,6 +10,7 @@ from app.routing.request_helper import retry_after
 from app.routing.context_window import TokenLimitError, TokenizerUnavailable
 from app.routing.request_context import RequestContext
 from app.routing.model_chain import RoutingError, invoke_primary
+from app.routing.model_retry import ModelRetryPending
 from app.routing.report import report
 from app.routing.transactions import RequestTransactions
 
@@ -17,7 +18,8 @@ from app.routing import router_log as log
 
 
 async def complete(body: dict, transactions: RequestTransactions, *,
-                   topics=(), topic_filter=None, vector_session=None) -> JSONResponse | StreamingResponse:
+                   topics=(), topic_filter=None, vector_session=None,
+                   redis_client=None) -> JSONResponse | StreamingResponse:
 
     started = transactions.started
     request_id = transactions.request_id
@@ -88,6 +90,7 @@ async def complete(body: dict, transactions: RequestTransactions, *,
             return error(403, "This request is blocked by your team's topic policy.")
 
     request_context = RequestContext(
+        redis_client=redis_client,
         routing_policy=transactions.routing_policy,
         fallback_enabled=fallback_enabled,
     )
@@ -103,6 +106,9 @@ async def complete(body: dict, transactions: RequestTransactions, *,
         }}, 429, headers)
     except BudgetUnavailable:
         return error(503, "Hourly budget unavailable.")
+    except ModelRetryPending as exc:
+        headers["Retry-After"] = str(exc.seconds)
+        return error(429, str(exc))
     except RoutingError as exc:
         return error(exc.status, str(exc))
     except TokenLimitError as exc:

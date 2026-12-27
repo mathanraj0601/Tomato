@@ -11,6 +11,7 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError
 from app.hourly_budget import BudgetUnavailable
 from app.routing import router_log as log
 from app.routing.context_window import TokenLimitError
+from app.routing.model_retry import ModelRetryPending, check_model_retry, save_model_retry
 from app.routing.registry import MODEL_REGISTRY
 from app.routing.request_context import RequestContext
 from app.routing.request_helper import _calculate_costs, request_summary, retry_after
@@ -62,12 +63,8 @@ class InjectedFailure(RoutingError):
         super().__init__(502, "Simulated provider failure.")
 
 
-async def invoke_fallback(failure, primary_attempt, body):
-
-    primary_model = primary_attempt.model
-    request_id = primary_attempt.request_id
-    request_context = primary_attempt.request_context
-
+async def invoke_fallback(failure, primary_model, body, transactions, request_context):
+    request_id = transactions.request_id
     request_context.begin_fallback(primary_model)
     try:
         model = await resolve_eligible_model(
@@ -75,6 +72,10 @@ async def invoke_fallback(failure, primary_attempt, body):
             body=body,
             requested_llm_model=body["model"],
         )
+    except ModelRetryPending as exc:
+        if isinstance(failure, ModelRetryPending):
+            raise ModelRetryPending(min(failure.seconds, exc.seconds)) from exc
+        raise
     except TokenLimitError:
         raise
     except ValueError as exc:
@@ -88,7 +89,7 @@ async def invoke_fallback(failure, primary_attempt, body):
     attempt = ModelAttempt(
         client=client,
         model=model,
-        transactions=primary_attempt.transactions,
+        transactions=transactions,
         request_context=request_context,
     )
     return await attempt.invoke({**body, "model": model})
@@ -208,7 +209,10 @@ class ModelAttempt:
         log.attempt_failed(self.request_id, label, self.reason, started)
 
     async def invoke(self, payload):
+        redis_client = self.request_context.redis_client
         if self.last_failure is not None:
+            # Same-model retries bypass candidate selection.
+            await check_model_retry(redis_client, self.model)
             self.retries += 1
             log.retry(self, MAX_RETRIES)
 
@@ -227,7 +231,13 @@ class ModelAttempt:
                 await persist_attempt(self.transactions, None, terminal=True)
             raise
         except Exception as exc:
-            await self._record_failure(exc, started, label)
+            try:
+                if isinstance(exc, APIStatusError) and is_transient(exc):
+                    delay = retry_after(exc.response.headers.get("Retry-After"))
+                    if delay is not None:
+                        await save_model_retry(redis_client, self.model, delay)
+            finally:
+                await self._record_failure(exc, started, label)
             raise
 
         log.attempt_succeeded(self.request_id, label, started, payload.get("stream"))
@@ -256,7 +266,13 @@ async def resolve_primary_model(body, request_id, request_context):
 
 
 async def invoke_primary(body, transactions, *, request_context: RequestContext):
-    model, client = await resolve_primary_model(body, transactions.request_id, request_context)
+    try:
+        model, client = await resolve_primary_model(body, transactions.request_id, request_context)
+    except ModelRetryPending as exc:
+        requested = body["model"]
+        if not request_context.fallback_enabled or requested not in MODEL_REGISTRY:
+            raise
+        return await invoke_fallback(exc, requested, body, transactions, request_context)
 
     attempt = ModelAttempt(
         client=client,
@@ -267,10 +283,10 @@ async def invoke_primary(body, transactions, *, request_context: RequestContext)
     primary = with_model_retries(RunnableLambda(attempt.invoke, name=model))
     try:
         return await primary.ainvoke({**body, "model": model})
-    except (InjectedFailure, APIConnectionError, APIStatusError) as exc:
+    except (ModelRetryPending, InjectedFailure, APIConnectionError, APIStatusError) as exc:
         # Dispatch once so failures from the alternate reach the caller unchanged.
         if not request_context.fallback_enabled:
             raise
-        if isinstance(exc, InjectedFailure) or is_transient(exc):
-            return await invoke_fallback(exc, attempt, body)
+        if isinstance(exc, (ModelRetryPending, InjectedFailure)) or is_transient(exc):
+            return await invoke_fallback(exc, model, body, transactions, request_context)
         raise

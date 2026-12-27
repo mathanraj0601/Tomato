@@ -3,6 +3,7 @@ from app.routing.context_window import (
     TokenizerUnavailable,
     validate_context_window,
 )
+from app.routing.model_retry import ModelRetryPending, get_blocked_models
 from app.routing.models import config
 from app.routing.registry import MODEL_REGISTRY
 from app.routing.request_context import RequestContext
@@ -103,7 +104,11 @@ def resolve_model(
     return rank_models(requested_llm_model, candidates, request_context=request_context)[0]
 
 
-def _filter_capabilities(request_context: RequestContext, body: dict):
+async def _filter_capabilities(
+    request_context: RequestContext,
+    body: dict,
+    direct_model: str | None,
+):
 
     # Skip models excluded earlier in this request.
     remaining_model_names = request_context.remaining(MODEL_REGISTRY)
@@ -119,21 +124,40 @@ def _filter_capabilities(request_context: RequestContext, body: dict):
 
     newly_excluded_names = remaining_models.keys() - compatible_models.keys()
     request_context.ineligible_models.update(newly_excluded_names)
+    if direct_model is not None:
+        if direct_model not in compatible_models:
+            raise ValueError("The requested model does not support this request.")
+        compatible_models = {direct_model: compatible_models[direct_model]}
+
+    # Cooldowns expire independently of request-level capability exclusions.
+    blocked = await get_blocked_models(
+        client=request_context.redis_client,
+        model_names=list(compatible_models),
+    )
+    for model_name in blocked:
+        compatible_models.pop(model_name)
+
+    if blocked and not compatible_models:
+        raise ModelRetryPending(min(blocked.values()))
     return compatible_models
 
 
-def _candidate_order(
+async def _candidate_order(
     request_context: RequestContext,
     body: dict,
     requested_llm_model: str,
 ):
-    candidates = _filter_capabilities(request_context, body)
+    direct_model = None
+    if requested_llm_model in MODEL_REGISTRY and not request_context.is_fallback:
+        direct_model = requested_llm_model
 
-    direct = requested_llm_model in MODEL_REGISTRY and not request_context.is_fallback
-    if direct:
-        if requested_llm_model not in candidates:
-            raise ValueError("The requested model does not support this request.")
-        return [requested_llm_model]
+    candidates = await _filter_capabilities(
+        request_context=request_context,
+        body=body,
+        direct_model=direct_model,
+    )
+    if direct_model is not None:
+        return [direct_model]
 
     policy = _resolve_policy(requested_llm_model, request_context)
     return rank_models(policy, candidates, request_context=request_context)
@@ -146,7 +170,7 @@ async def resolve_eligible_model(
     requested_llm_model: str,
 ):
     """Skip prior exclusions and tokenize only until a candidate fits."""
-    ordered = _candidate_order(
+    ordered = await _candidate_order(
         request_context=request_context,
         body=body,
         requested_llm_model=requested_llm_model,

@@ -125,6 +125,7 @@ async def chat_completions(
     history: RequestTransactions = Depends(track_request),
     team: TeamContext = Depends(require_team),
     session: AsyncSession = Depends(get_session),
+    client: RedisClient | None = Depends(get_redis),
 ) -> Response:
     history.routing_policy = getattr(team, "routing_policy", None)
     if getattr(request.app.state, "eval_enabled", False):
@@ -134,6 +135,7 @@ async def chat_completions(
     response = await complete(
         body=body or {},
         transactions=history,
+        redis_client=client,
         topics=team.blocked_topics,
         topic_filter=getattr(request.app.state, "topic_filter", None),
         vector_session=session,
