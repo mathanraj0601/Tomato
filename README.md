@@ -16,9 +16,13 @@ We built an OpenAI-compatible gateway with streaming, tool calls and automatic f
 
 FastAPI, PostgreSQL and Redis power policy-based routing, rate limits, token and INR budgets, PII redaction, topic filtering and semantic caching. A React portal manages team access and policies.
 
+## Demo access
+
+Evaluators can request the demo credentials from the project owner through the competition's private review channel. Please keep credentials out of public issues and comments.
+
 ## Try it
 
-1. Open the portal and sign in with the administrator credentials supplied privately by the project owner. For local testing, use `admin` and the password you set in `TOMATO_ADMIN_PASSWORD` unless you changed the username. There is no built-in password or public demo account.
+1. Sign in to the [live portal](https://controlplane-iota.vercel.app/) with the evaluator credentials.
 2. Open **Dashboard** and switch between 1 hour, 4 hours, 24 hours and 31 days. **Models** lists available deployments.
 3. For chat, use a test team key with a small budget. Set the OpenAI client base URL to `https://tomato-beta-nine.vercel.app/v1`. Keys are shown once. Provider calls can incur charges.
 4. To test caching, open **Eval Endpoint** and set **Fail provider** to **None (Normal request)**. Send the same public, single-turn prompt twice with the same team and model before expiry. With caching enabled, look for `MISS` then `HIT`. Chaos requests return `BYPASS`.
@@ -58,6 +62,8 @@ These screenshots use sample teams and activity. The dashboard shows how many re
 </details>
 
 ## Run locally
+
+The default local username is `admin`. Set `TOMATO_ADMIN_PASSWORD` before signing in. There is no built-in password.
 
 Use Python 3.11+, uv, Node.js 22 with npm, PostgreSQL with pgvector, Upstash Redis and a configured model deployment. Run these PowerShell commands from the repository root.
 
