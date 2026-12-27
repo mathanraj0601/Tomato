@@ -10,6 +10,6 @@ const deployed = Object.fromEntries(
 )
 
 export default defineConfig(({ mode }) => ({
-  server: { proxy: local },
+  server: { proxy: { ...local, "/api/eval/": local["/v1"] } },
   preview: { proxy: mode === "deployed" ? deployed : local },
 }))

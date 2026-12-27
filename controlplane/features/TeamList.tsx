@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Search, Ban } from "lucide-react"
+import { Search, Ban, ChevronDown } from "lucide-react"
 import type { Team } from "../api"
 import { HourlyBudget } from "./HourlyBudget"
 import { CopyValue } from "../components/CopyValue"
@@ -30,15 +30,18 @@ export function TeamList({
             onChange={(e) => search(e.target.value)}
           />
         </label>
-        <select
-          aria-label="Status"
-          value={filter}
-          onChange={(e) => select(e.target.value)}
-        >
-          <option value="all">All statuses</option>
-          <option value="active">Active</option>
-          <option value="revoked">Revoked</option>
-        </select>
+        <div className="status-filter">
+          <select
+            aria-label="Status"
+            value={filter}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active</option>
+            <option value="revoked">Revoked</option>
+          </select>
+          <ChevronDown size={16} aria-hidden="true" />
+        </div>
         <div className="spacer" />
         <span className="muted">
           {teams.filter((t) => t.status === "active").length} active keys

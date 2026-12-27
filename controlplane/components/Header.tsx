@@ -1,12 +1,14 @@
+export type Page = "keys" | "models" | "eval"
+
 export function Header({
   signedIn,
-  models,
-  showModels,
+  page,
+  setPage,
   logout,
 }: {
   signedIn: boolean
-  models: boolean
-  showModels: (value: boolean) => void
+  page: Page
+  setPage: (value: Page) => void
   logout: () => void
 }) {
   return (
@@ -33,7 +35,7 @@ export function Header({
               className="ghost"
               onClick={() => {
                 logout()
-                showModels(false)
+                setPage("keys")
               }}
             >
               Sign out
@@ -44,17 +46,25 @@ export function Header({
       {signedIn && (
         <nav className="nav">
           <button
-            className={!models ? "active" : ""}
-            onClick={() => showModels(false)}
+            className={page === "keys" ? "active" : ""}
+            onClick={() => setPage("keys")}
           >
             API Keys
           </button>
           <button
-            className={models ? "active" : ""}
-            onClick={() => showModels(true)}
+            className={page === "models" ? "active" : ""}
+            onClick={() => setPage("models")}
           >
             Models
           </button>
+          {import.meta.env.DEV && (
+            <button
+              className={page === "eval" ? "active" : ""}
+              onClick={() => setPage("eval")}
+            >
+              Eval testing
+            </button>
+          )}
         </nav>
       )}
     </header>
