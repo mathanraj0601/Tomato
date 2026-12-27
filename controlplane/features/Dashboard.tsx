@@ -5,6 +5,7 @@ import type { Team } from "../api"
 import { TeamList } from "./TeamList"
 import { Models } from "./Models"
 import { KeyDialog } from "./KeyDialog"
+import { GatewayCard } from "./GatewayCard"
 
 type Props = NonNullable<ControlPlane["session"]> &
   Pick<ControlPlane, "refresh" | "error"> & { models: boolean }
@@ -49,6 +50,7 @@ export function Dashboard({
         </p>
       )}
       <div hidden={models}>
+        <GatewayCard />
         <TeamList teams={teams} onRevoke={open} />
       </div>
       {models && <Models catalog={catalog} />}

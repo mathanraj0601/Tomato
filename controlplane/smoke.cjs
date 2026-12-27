@@ -68,6 +68,12 @@ async function run() {
     }
     await page.fill("#pass", "fixture")
     await withLoader(() => click("Sign in"))
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    const gateway = page.getByRole("region", { name: "API base URL" })
+    await click("Copy URL")
+    await gateway.getByText("Copied", { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()),
+      "https://tomato-beta-nine.vercel.app/v1")
     failNext = true
     await withLoader(() => click("Refresh"))
     await page.getByRole("alert").waitFor()
@@ -118,7 +124,9 @@ async function run() {
     assert.ok(await revoked.locator("td").first().evaluate(cell => Number(getComputedStyle(cell).opacity) < 1))
     assert.equal(await revoked.locator(".team-status").evaluate(cell => getComputedStyle(cell).opacity), "1")
     await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await gateway.evaluate(card => card.scrollWidth <= card.clientWidth))
     await click("Models")
+    assert.ok(await gateway.isHidden())
     await page.getByText("10 RPM", { exact: true }).waitFor()
     await click("Sign out")
     await page.locator("#pass").waitFor()
