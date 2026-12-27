@@ -1,0 +1,27 @@
+#tomato dialog.loading-overlay {
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  padding: 18px 24px;
+  border-radius: 14px;
+}
+#tomato .loading-overlay::backdrop {
+  background: rgb(23 32 51 / 32%);
+  backdrop-filter: blur(2px);
+}
+#tomato .loading-overlay [role=status] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+#tomato .loading-overlay svg {
+  color: var(--red);
+  animation: loading-spin .85s linear infinite;
+}
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #tomato .loading-overlay svg { animation: none; }
+}
+body:has(.loading-overlay[open]) { overflow: hidden; }

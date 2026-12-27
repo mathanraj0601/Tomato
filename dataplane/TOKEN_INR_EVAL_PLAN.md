@@ -50,7 +50,6 @@ Extend routing/model_chain.py, transactions.py and completion.py for primary, re
 | Completed or failed with known usage | Release both holds and charge actual tokens and INR to the original hour |
 | Confirmed zero usage, including injected failures | Release holds and record zero |
 | Timeout, lost usage, interrupted stream or crash with unknown usage | Conservatively charge the hold once and mark it estimated |
-| Semantic cache hit | No chat provider hold or charge |
 
 In one transaction verify the request still owns the attempt, release original holds, increment consumption, insert the attempt, clear hold fields and finish terminal requests. Duplicate or delayed cleanup must leave a newer attempt untouched. Use the original hourly window even after rollover. If actual usage exceeds estimates, record full usage, alert and block further over-budget calls. Estimates alone cannot guarantee a hard upper bound. Track embedding expenses separately until their pricing scope is agreed.
 
@@ -70,11 +69,11 @@ For example, if Team A stores `cheapest` and Team B stores `speed`, the same `{"
 
 ### Request processing
 
-Keep POST /v1/chat/completions with Authorization: Bearer <api_key>. Preserve invalid-key 401, team RPM, blocked topics and user-message PII redaction before cache lookup. Preserve tools, tool_choice, assistant tool calls and tool messages through provider translation. Keep cache isolation by team and policy and bypass incompatible tool or streaming requests.
+Keep POST /v1/chat/completions with Authorization: Bearer <api_key>. Preserve invalid-key 401, team RPM, blocked topics and user-message PII redaction. Preserve tools, tool_choice, assistant tool calls and tool messages through provider translation.
 
 - Load routing_policy through app/auth.py and TeamContext. Pass it through routes/chat.py and RequestContext without changing global configuration.
 - Replace the unknown-model 404 in resolve_primary_model. Preserve requested_model for history. Resolve auto and every unrecognized model name using the team's policy. Do not forward unknown names upstream. Keep explicit known models subject to health, context, streaming and tool capability checks. Use the same policy for fallback ranking in routing_policy.py.
-- Verify provider-level fallback before streaming starts. Honor real 429 Retry-After circuit behavior. Return a compatible error when no candidate remains.
+- Verify provider-level fallback before streaming starts. Honor provider Retry-After headers. Return a compatible error when no candidate remains.
 
 ## 6. Exact evaluation hooks
 
@@ -82,13 +81,13 @@ Add TOMATO_EVAL_ENABLED=false to .env.example and app/config.py. Enable explicit
 
 - POST /api/eval/team accepts no body, {} or any subset of {"rpm":10,"budget_inr":100,"blocked_topics":["politics"]}. Return HTTP 200 with only {"api_key":"<new key>"}. Reuse the team creation service, key hashing and topic setup. Generate a unique name. Proposed defaults are 60 RPM, no topics, no hourly token cap and unlimited INR when omitted. Preserve explicit zero INR. Validate inputs and never log keys. Isolate evaluation data and credentials and limit the deployment lifetime.
 - GET /api/eval/providers returns {"providers":["<name>", ...]}. Add a stable provider identifier to each configured registry entry. Return unique enabled provider names in deterministic order from the same mapping used by chaos. Verify at least two independently routable providers for failover. Multiple model aliases on one provider share the failure.
-- X-Tomato-Chaos: fail-provider=<name> applies only to this authenticated chat request. Parse against advertised names. For recognized targets bypass semantic cache, inject a synthetic provider failure before outbound I/O, record zero usage and exclude every model on that provider from this request's fallback. Do not modify global health, Redis circuits or shared latency metrics. Unknown targets have no effect. Confirm a concurrent unflagged request succeeds.
+- X-Tomato-Chaos: fail-provider=<name> applies only to this authenticated chat request. Parse against advertised names. For recognized targets, inject a synthetic provider failure before outbound I/O, record zero usage and exclude every model on that provider from this request's fallback. Unknown targets have no effect. Confirm a concurrent unflagged request succeeds.
 
 ## 7. Portal, tests and release
 
 - [ ] Update schemas, admin POST and GET /v1/teams, controlplane/api.ts, KeyFields, KeyDialog and TeamList. Collect hourly token and INR limits at creation. Show separate read-only limits, remaining amounts and reset times. Format INR with en-IN and tokens as integers.
 - [ ] Verify migrations on legacy data. Exercise independent PostgreSQL sessions racing at the exact last token and last INR fraction, partial rollback, duplicate settlement, abandoned holds, UTC rollover and no locks during provider calls.
-- [ ] Test actual cached pricing, multiple choices, unknown usage, failed primary then differently priced fallback, cache hits, tool calls and interrupted streams.
+- [ ] Test actual cached pricing, multiple choices, unknown usage, failed primary then differently priced fallback, tool calls and interrupted streams.
 - [ ] Test team policy persistence after restart, default backfill, invalid policy rejection and concurrent auto requests from two teams with different policies. Force fallback and verify the same team policy ranks the alternatives.
 - [ ] Run contract tests with hooks off and on, empty and partial evaluation bodies, revoked keys, six concurrent calls at RPM five, blocked topics, auto and random unknown models under different team policies, and every advertised chaos name. Use the OpenAI client for normal, streamed and streamed tool calls. Verify provider attempt history and balances.
 - [ ] Run the existing Python tests, portal build and smoke tests. Compare p50 and p95 gateway overhead under concurrent traffic before and after budget enforcement.

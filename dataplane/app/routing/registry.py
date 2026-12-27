@@ -10,7 +10,7 @@ def configured_rpm(prefix):
 
 MODEL_REGISTRY = {
     GROK_MODEL: {
-        "provider": config.get("GROK_PROVIDER") or "grok",
+        "provider": config.get("GROK_PROVIDER") or "xAI",
         "budget_output_cap": int(config.get("GROK_BUDGET_OUTPUT_CAP") or 1024),
         "rpm": configured_rpm("GROK"),
         "client": None,
@@ -28,9 +28,7 @@ MODEL_REGISTRY = {
         "cached_input_price_per_million": 0.50,
     },
     LUNA_MODEL: {
-        # Luna Chat Completions requires reasoning disabled with function tools.
-        "tool_reasoning_effort": "none" if LUNA_MODEL == "gpt-6-luna" else None,
-        "provider": config.get("LUNA_PROVIDER") or "luna",
+        "provider": config.get("LUNA_PROVIDER") or "openai",
         "budget_output_cap": int(config.get("LUNA_BUDGET_OUTPUT_CAP") or 1024),
         "rpm": configured_rpm("LUNA"),
         "client": None,

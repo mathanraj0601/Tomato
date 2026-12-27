@@ -20,10 +20,10 @@ def model_initialized(name, enabled):
         logger.warning("Model %s disabled: missing endpoint or API key\n", name)
 
 
-def resolved(request_id, requested, model, message_count, stream):
+def resolved(request_id, requested_llm_model, model, message_count, stream):
     log_request(request_id, logging.INFO,
                 "Resolver | requested=%r primary_model=%s messages=%d stream=%s",
-                requested, model, message_count, stream)
+                requested_llm_model, model, message_count, stream)
 
 
 def fallback_selected(request_id, primary, failure, model):
@@ -43,8 +43,8 @@ def retry(attempt, max_retries):
 
 
 def attempt_started(attempt, max_retries):
-    role = "Fallback" if attempt.is_fallback else "Primary"
-    limit = 1 if attempt.is_fallback else 1 + max_retries
+    role = "Fallback" if attempt.request_context.is_fallback else "Primary"
+    limit = 1 if attempt.request_context.is_fallback else 1 + max_retries
     label = f"{role} | model={attempt.model} | Attempt {attempt.retries + 1}/{limit}"
     log_request(attempt.request_id, logging.INFO, "%s started", label)
     return label

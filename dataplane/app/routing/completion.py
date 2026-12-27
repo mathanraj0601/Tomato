@@ -6,19 +6,18 @@ from openai import APIConnectionError, APIStatusError
 from app.hourly_budget import BudgetExceeded, BudgetUnavailable
 from app.pii_redaction import InvalidPayload, redact_request
 from app.blocked_topics.helper import InvalidTopicInput, check_blocked_topics
-from app.routing.circuit_breaker import CircuitOpen, retry_after
+from app.routing.request_helper import retry_after
 from app.routing.context_window import TokenLimitError, TokenizerUnavailable
+from app.routing.request_context import RequestContext
 from app.routing.model_chain import RoutingError, invoke_primary
 from app.routing.report import report
 from app.routing.transactions import RequestTransactions
-from app.semantic_cache import make_cache
 
 from app.routing import router_log as log
 
 
-async def complete(body: dict, transactions: RequestTransactions, metrics=None, *,
-                   breaker=None, topics=(), topic_filter=None, vector_session=None,
-                   redis=None) -> JSONResponse | StreamingResponse:
+async def complete(body: dict, transactions: RequestTransactions, *,
+                   topics=(), topic_filter=None, vector_session=None) -> JSONResponse | StreamingResponse:
 
     started = transactions.started
     request_id = transactions.request_id
@@ -53,11 +52,10 @@ async def complete(body: dict, transactions: RequestTransactions, metrics=None, 
     if type(body.get("n", 1)) is not int or body.get("n", 1) < 1:
         return error(400, "n must be a positive integer.")
 
-    original = body
     body = body.copy()
 
-    fallback = body.pop("fallback", True)
-    if not isinstance(fallback, bool):
+    fallback_enabled = body.pop("fallback", True)
+    if not isinstance(fallback_enabled, bool):
         return error(400, "fallback must be a boolean.")
 
     if body.get("stream"):
@@ -76,15 +74,11 @@ async def complete(body: dict, transactions: RequestTransactions, metrics=None, 
     except Exception:
         return error(503, "Request redaction unavailable.")
 
-    cache = None
-    if not transactions.fail_provider and body["messages"] == original["messages"]:
-        cache = make_cache(redis, topic_filter, original, transactions.team_id)
-
     if topics:
         try:
             blocked = await check_blocked_topics(
                 body["messages"], transactions.team_id, topics, topic_filter,
-                vector_session=vector_session, cache=cache,
+                vector_session=vector_session,
             )
         except InvalidTopicInput:
             return error(400, "Provide a nonempty user message within the embedding input limit.")
@@ -93,9 +87,13 @@ async def complete(body: dict, transactions: RequestTransactions, metrics=None, 
         if blocked:
             return error(403, "This request is blocked by your team's topic policy.")
 
+    request_context = RequestContext(
+        routing_policy=transactions.routing_policy,
+        fallback_enabled=fallback_enabled,
+    )
     try:
         model, attempt_started, result = await invoke_primary(
-            body, transactions, fallback=fallback, metrics=metrics, breaker=breaker, cache=cache
+            body, transactions, request_context=request_context
         )
     except BudgetExceeded as exc:
         headers["Retry-After"] = str(exc.retry_after)
@@ -105,9 +103,6 @@ async def complete(body: dict, transactions: RequestTransactions, metrics=None, 
         }}, 429, headers)
     except BudgetUnavailable:
         return error(503, "Hourly budget unavailable.")
-    except CircuitOpen as exc:
-        headers["Retry-After"] = str(exc.seconds)
-        return error(429, str(exc))
     except RoutingError as exc:
         return error(exc.status, str(exc))
     except TokenLimitError as exc:
@@ -125,9 +120,6 @@ async def complete(body: dict, transactions: RequestTransactions, metrics=None, 
     except TypeError:
         return error(400, "Invalid chat completion parameters.")
 
-    if transactions.cache_hit:
-        return JSONResponse(result, headers={**headers, "X-Semantic-Cache": "HIT"})
-
     if not body.get("stream"):
         payload = result.model_dump(mode="json", exclude_unset=True)
         response = JSONResponse(payload, headers=headers)
@@ -135,8 +127,6 @@ async def complete(body: dict, transactions: RequestTransactions, metrics=None, 
             await report(transactions, model, result.usage, "completed", attempt_started=attempt_started)
         except BudgetUnavailable:
             return error(503, "Could not settle token usage.")
-        if cache and transactions.attempts and not transactions.attempts[-1].is_fallback:
-            await cache.store(payload, model)
         return response
 
     async def events():

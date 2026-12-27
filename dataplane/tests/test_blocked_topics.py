@@ -14,14 +14,13 @@ def response(*vectors):
     ])
 
 
-async def test_pgvector_lookup_reuses_message_embedding(monkeypatch):
+async def test_pgvector_lookup_uses_latest_user_text(monkeypatch):
     client = AsyncMock()
     create = client.embeddings.create
     create.return_value = response([3, 4])
     nearest = AsyncMock(side_effect=[0.8, 0.79])
     monkeypatch.setattr("app.blocked_topics.helper.nearest_score", nearest)
     session = object()
-    cache = SimpleNamespace(vector=None)
     policy = TopicFilter(client, "v1", 0.8, 1)
     messages = [
         {"role": "user", "content": "earlier"},
@@ -36,11 +35,10 @@ async def test_pgvector_lookup_reuses_message_embedding(monkeypatch):
         await check_blocked_topics(messages, "a", ["x"], policy, vector_session=None)
     create.assert_not_awaited()
     assert await check_blocked_topics(
-        messages, "a", ["x", "y"], policy, vector_session=session, cache=cache
+        messages, "a", ["x", "y"], policy, vector_session=session
     )
-    assert cache.vector == [0.6, 0.8]
     nearest.assert_awaited_once_with(
-        session=session, team_id="a", version="v1", labels=["x", "y"], vector=cache.vector
+        session=session, team_id="a", version="v1", labels=["x", "y"], vector=[0.6, 0.8]
     )
     assert not await check_blocked_topics(messages, "b", ["x"], policy, vector_session=session)
     assert [call.kwargs["input"] for call in create.await_args_list] == [["one\ntwo"]] * 2

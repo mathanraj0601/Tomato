@@ -14,9 +14,7 @@ async def cache():
         assert request.url.path == "/multi-exec"
         results = []
         for command, key, *args in json.loads(request.content):
-            if command == "PTTL":
-                result = -2
-            elif command == "INCR":
+            if command == "INCR":
                 data[key] = result = data.get(key, 0) + 1
             else:
                 assert command == "EXPIRE" and args == [120, "NX"]

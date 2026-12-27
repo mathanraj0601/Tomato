@@ -1,7 +1,27 @@
+from datetime import datetime, timezone
 from decimal import Decimal
+from email.utils import parsedate_to_datetime
+from math import ceil
 from time import perf_counter
 
 from app.routing.registry import MODEL_REGISTRY
+
+
+def retry_after(value: str | None) -> int | None:
+    if not value:
+        return None
+    value = value.strip()
+    try:
+        if value.isascii() and value.isdecimal():
+            seconds = int(value)
+        else:
+            when = parsedate_to_datetime(value)
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            seconds = ceil((when - datetime.now(timezone.utc)).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return seconds if 0 < seconds <= 2**31 - 1 else None
 
 
 def request_summary(request_id: str, model: str, message_or_usage, started: float) -> dict:

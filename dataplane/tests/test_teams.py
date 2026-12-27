@@ -13,6 +13,7 @@ from app.auth import resolve_team
 from app.database import build_engine
 from app.main import app
 from app.models import Attempt, Base, ChatRequest, Team
+from app.routing.request_context import RequestContext
 from app.schemas import TeamContext
 
 chat_body = {"model": "test", "messages": [{"role": "user", "content": "Hello"}]}
@@ -65,6 +66,21 @@ async def test_chat_accepts_team_key(client):
     assert response.status_code == 200
     assert response.json()["model"] == "test"
     assert response.headers["X-Request-ID"]
+
+
+async def test_repeated_requests_each_reach_provider(client):
+    from app.routing.registry import MODEL_REGISTRY
+
+    team = (await client.post("/v1/teams", json=payload)).json()
+    headers = {"Authorization": "Bearer " + team["api_key"]}
+    provider = MODEL_REGISTRY["test"]["client"].async_client.create
+
+    for _ in range(2):
+        response = await client.post("/v1/chat/completions", json=chat_body, headers=headers)
+        assert response.status_code == 200
+
+    assert provider.await_count == 2
+    app.state.topic_filter.embed.assert_not_awaited()
 
 
 @pytest.mark.parametrize("auth", [None, "Basic abc", "Bearer", "Bearer unknown"])
@@ -254,7 +270,7 @@ async def test_history_rollback(client):
     history = RequestTransactions(uuid4().hex, team["id"], "test", False, time.perf_counter())
     async with AsyncSession(app.state.engine) as db:
         await start_request(db, history)
-        history.start_attempt("test", False)
+        history.start_attempt("test", RequestContext())
         history.attempts.append(history.attempts[0])
         with pytest.raises(IntegrityError):
             await finish_request(db, history, "failed")
@@ -533,60 +549,6 @@ async def test_budget_admin(client):
     assert row["hourly_budget"]["available_tokens"] == 600
 
 
-async def test_semantic_hit_before_tokens_and_budget(client, monkeypatch):
-    from types import SimpleNamespace
-    from openai.types.chat import ChatCompletion
-    from app.routing.registry import MODEL_REGISTRY
-
-    team = (await client.post("/v1/teams", json={**payload, "rpm": 2})).json()
-    provider = MODEL_REGISTRY["test"]["client"].async_client.create
-    provider.return_value = ChatCompletion(
-        id="chatcmpl-123", object="chat.completion", created=1, model="test",
-        choices=[dict(index=0, finish_reason="stop", message=dict(role="assistant", content="Policy"))],
-    )
-    embed = AsyncMock(side_effect=[[[1., 0.]], [[0.999, 0.01]]])
-    app.state.topic_filter = SimpleNamespace(version="v", embed=embed)
-    monkeypatch.setenv("SEMANTIC_CACHE_TTL_SECONDS", "60")
-    entries = {}
-
-    async def redis(_, commands):
-        op, key, *args = commands[0]
-        if op == "LRANGE":
-            return [entries.get(key, [])]
-        assert op == "LPUSH"
-        assert commands[-1] == ["EXPIRE", key, 60]
-        entries[key] = args
-        return [1, "OK", 1]
-
-    monkeypatch.setattr("app.semantic_cache.execute_batch", redis)
-
-    async def send(text):
-        return await client.post("/v1/chat/completions", headers={"Authorization": "Bearer " + team["api_key"]},
-                                 json={"model": "test", "messages": [
-                                     {"role": "system", "content": "Help with refunds"},
-                                     {"role": "user", "content": text}]})
-
-    first = await send("What is the refund policy?")
-    assert first.status_code == 200 and entries
-    assert "refund policy" not in str(entries)
-    tokenize, reserve = AsyncMock(), AsyncMock()
-    monkeypatch.setattr("app.routing.routing_policy.validate_context_window", tokenize)
-    monkeypatch.setattr("app.hourly_budget.HourlyBudget.reserve", reserve)
-    second = await send("Explain refunds please")
-    assert second.json() == first.json()
-    assert second.headers["X-Semantic-Cache"] == "HIT"
-    assert first.headers["X-Request-ID"] != second.headers["X-Request-ID"]
-    assert (await send("Explain refunds please")).status_code == 429
-    assert embed.await_count == 2
-    provider.assert_awaited_once()
-    tokenize.assert_not_awaited()
-    reserve.assert_not_awaited()
-    async with AsyncSession(app.state.engine) as db:
-        row = await db.get(ChatRequest, UUID(second.headers["X-Request-ID"]))
-        assert row.status == "completed"
-        assert await db.scalar(select(Attempt).where(Attempt.request_id == row.id)) is None
-
-
 @pytest_asyncio.fixture
 async def evaluation(client, monkeypatch):
     from app.main import create_app
@@ -635,7 +597,6 @@ async def test_policy_and_inr(evaluation, client, monkeypatch):
     from openai.types.chat import ChatCompletion
     from decimal import Decimal
     http, first = evaluation
-    monkeypatch.setattr("app.routing.model_metrics.MetricsLoader.load", AsyncMock(return_value={"test":None,"slow":None}))
     monkeypatch.setitem(MODEL_REGISTRY, "slow", {**first, "client": AsyncMock(), "default_latency_ms": 100, "quality_score": 10})
     first["client"].async_client.create.return_value = ChatCompletion(
         id="ok", created=1, model="test", object="chat.completion", choices=[],
@@ -720,17 +681,18 @@ async def test_zero_inr_and_timeout(evaluation, monkeypatch):
             assert req.reserved_attempt_id is None and req.reserved_inr == bucket.reserved_inr == 0
 
 
-async def test_tool_reasoning_is_per_model(client):
+async def test_tool_requests_preserve_caller_options(client):
     from app.routing.registry import MODEL_REGISTRY
 
     entry = MODEL_REGISTRY["test"]
-    entry["tool_reasoning_effort"] = "none"
     key = (await client.post("/v1/teams", json=payload)).json()["api_key"]
     tool = {"type":"function", "function":{"name":"ping"}}
-    for options, expected in [({}, None), ({"tools":[tool]}, "none"),
-                              ({"tools":[tool],"reasoning_effort":"low"}, "low")]:
+    for options in [{}, {"tools": [tool]}, {"tools": [tool], "reasoning_effort": "low"}]:
         result = await client.post("/v1/chat/completions", json={**chat_body, **options},
                                    headers={"Authorization":"Bearer " + key})
         assert result.status_code == 200
         sent = entry["client"].async_client.create.await_args.kwargs
-        assert sent.get("reasoning_effort") == expected
+        if "reasoning_effort" in options:
+            assert sent["reasoning_effort"] == options["reasoning_effort"]
+        else:
+            assert "reasoning_effort" not in sent

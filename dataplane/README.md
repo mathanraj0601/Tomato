@@ -94,22 +94,19 @@ when settled. Success updates request status in the same transaction. A request
 that fails before invoking a provider has no attempts. No prompt or key is
 recorded. The tables use row-level security with owner access. The service
 should run as the migration owner or a role with appropriate policies.
-A process crash or final database failure can leave a started row. See [model metrics](MODEL_METRICS_PLAN.md)
-for aggregation and cache behavior. Metrics span teams and include streaming.
-The last hour is preferred per model. The fallback window is 24 hours.
-Without measured values, speed uses registry latency and cheapest estimates
-the cost of 1,000 input and 1,000 output tokens. Redis caches measured values
-for one hour. A model without history is queried again on the next request.
+A process crash or final database failure can leave a started row.
 
-## Provider cooldowns
+Model ranking uses the registry for both primary and fallback selection.
+Speed uses `default_latency_ms`, quality uses `quality_score`, and cheapest
+uses the base request cost plus the price of 1,000 uncached input tokens and
+1,000 output tokens. Request history remains available for accounting.
 
-A transient provider error with a positive Retry-After delay opens
-`router:unhealthy-model:<deployment>` in Redis and skips same-model retries.
-The gateway checks cooldowns before ranking and before each provider call.
-An eligible alternate can be called once when fallback is enabled. If all
-eligible models are cooling down, the gateway returns 429 and Retry-After.
-A Redis health lookup failure allows routing to continue after team RPM
-admission. Team RPM failures still fail closed.
+## Provider retries
+
+A transient provider error with a valid positive Retry-After skips immediate
+retries on that model. If fallback is enabled, the gateway can try an eligible
+alternate once. A final provider error retains its valid Retry-After delay.
+Each new request considers all configured models that meet its requirements.
 
 ## Example client
 
@@ -185,34 +182,6 @@ No prompt vectors are persisted.
 To exercise the database integration test, set TEST_POSTGRES_URL to a dedicated
 test database migrated to 0004 and run uv run pytest tests/test_blocked_topics.py.
 
-## Semantic response cache
-
-Caching is off by default. Configure the existing Upstash REST and topic embedding
-settings, including TOPIC_SIMILARITY_THRESHOLD. Set SEMANTIC_CACHE_TTL_SECONDS
-to a positive lifetime such as 300 and restart. SEMANTIC_CACHE_THRESHOLD defaults
-to 0.97. Calibrate it separately from blocked-topic matching. Similar prompts
-can differ in dates, quantities or intent. Only enable caching where reusing
-an earlier answer within the configured lifetime is acceptable.
-
-After RPM, redaction, policy checks and primary candidate selection, Tomato hashes
-the team ID, requested and resolved models, embedding version, all request options,
-earlier turns and final message metadata with SHA-256. Only the final user text
-is embedded for cache matching. The pgvector policy path reuses that same vector.
-The gateway fetches up to 12 entries under the exact Redis key and computes cosine
-similarity locally. Each entry expires individually, even for frequently used keys.
-Redis stores the prompt vector and original full response, including any sensitive
-text in that response. Use the user parameter to partition end users within a
-team. Without it, identical contexts are shared across that team.
-
-Hits return X-Semantic-Cache: HIT and a new X-Request-ID. The original response
-ID and usage describe the initial generation. Hits consume RPM and skip chat
-token counting, hourly budget reservation and provider attempts. Only successful
-primary responses with one complete text choice and entries up to 64 KiB are
-stored after settlement. Streaming, tools, multimodal messages, redaction changes,
-unknown options and fallback responses bypass storage. Cache errors fall through
-to normal routing. Mandatory RPM and topic checks still apply.
-
-
 ## Evaluation deployment
 
 Drain old workers and back up the database before deploying revision 0006.
@@ -223,7 +192,8 @@ Existing teams start without an INR cap. Only new hourly rows pick up changed ca
 Set TOMATO_EVAL_ENABLED=true only in an isolated evaluation deployment, then
 restart. This allows unauthenticated creation of usable keys. Leave it false
 for normal operation. Disable it and revoke test keys after evaluation.
-Provider IDs default to grok and luna. Configure GROK_PROVIDER and LUNA_PROVIDER
+Provider IDs default to `xAI` for Grok and `openai` for Luna. IDs are case-sensitive.
+Configure GROK_PROVIDER and LUNA_PROVIDER
 to share an ID when both routes should fail together. Only enabled providers
 appear in the list.
 
@@ -237,6 +207,5 @@ Invoke-RestMethod -Method Post -Uri "$base/v1/chat/completions" -Headers $header
 
 The team body is optional. Defaults are 60 RPM, unlimited hourly tokens and INR,
 no blocked topics and the configured default policy. For a deterministic failure
-test, request a model belonging to the targeted provider. The header bypasses
-semantic cache and fails only attempts routed to that provider on this request.
+test, request a model belonging to the targeted provider. The header fails only attempts routed to that provider on this request.
 Fallback needs another eligible provider. A simulated failure consumes no budget.

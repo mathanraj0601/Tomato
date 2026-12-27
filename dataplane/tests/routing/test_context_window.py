@@ -23,13 +23,18 @@ class ResolverTests(unittest.IsolatedAsyncioTestCase):
         }
         clients["Broken"].get_num_tokens_from_messages.side_effect = RuntimeError("offline")
         clients["Fits"].get_num_tokens_from_messages.return_value = 6
-        context = RequestContext()
-        context.exclude("Excluded")
+        request_context = RequestContext()
+        request_context.exclude("Excluded")
         body = {"model": "quality", "stream": True, "messages": []}
         with patch.dict(MODEL_REGISTRY, entries, clear=True):
-            self.assertEqual(await resolve_eligible_model(context, body), "Fits")
+            selected_model = await resolve_eligible_model(
+                request_context=request_context,
+                body=body,
+                requested_llm_model=body["model"],
+            )
+            self.assertEqual(selected_model, "Fits")
             self.assertEqual(set(MODEL_REGISTRY), set(entries))
-        self.assertEqual(context.ineligible_models, {"Excluded", "Unsupported", "Broken"})
+        self.assertEqual(request_context.ineligible_models, {"Excluded", "Unsupported", "Broken"})
         for name in ("Excluded", "Unsupported", "Later"):
             clients[name].get_num_tokens_from_messages.assert_not_called()
 
@@ -84,12 +89,14 @@ class ContextWindowTests(unittest.TestCase):
         body = {**self.body, "model": "quality", "tools": [{"type": "function"}]}
         for entry in MODEL_REGISTRY.values():
             entry["client"].get_num_tokens.return_value = 1
-        context = RequestContext()
-        self.assertEqual(context.ineligible_models, set())
-        with patch("app.routing.model_chain.MAX_RETRIES", 0), patch("app.routing.model_chain.RequestContext", return_value=context):
+        request_context = RequestContext()
+        self.assertEqual(request_context.ineligible_models, set())
+        with patch("app.routing.model_chain.MAX_RETRIES", 0), patch("app.routing.completion.RequestContext", return_value=request_context):
             response = self.post(**body)
         self.assertEqual(response.json()["model"], "Backup")
-        self.assertEqual(context.ineligible_models, {"Test", "Primary", "Disabled"})
+        self.assertTrue(request_context.is_fallback)
+        self.assertFalse(RequestContext().is_fallback)
+        self.assertEqual(request_context.ineligible_models, {"Test", "Primary", "Disabled"})
         self.assertEqual(RequestContext().ineligible_models, set())
         self.client.get_num_tokens_from_messages.assert_called_once()
         primary.get_num_tokens_from_messages.assert_called_once()

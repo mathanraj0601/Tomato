@@ -10,11 +10,10 @@ from openai import APIConnectionError, APIStatusError, APITimeoutError
 
 from app.hourly_budget import BudgetUnavailable
 from app.routing import router_log as log
-from app.routing.circuit_breaker import CircuitOpen, retry_after
 from app.routing.context_window import TokenLimitError
 from app.routing.registry import MODEL_REGISTRY
 from app.routing.request_context import RequestContext
-from app.routing.request_helper import _calculate_costs, request_summary
+from app.routing.request_helper import _calculate_costs, request_summary, retry_after
 from app.routing.routing_policy import resolve_eligible_model
 from app.routing.transactions import RequestTransactions, persist_attempt
 
@@ -32,9 +31,13 @@ def is_transient(exc):
     return False
 
 
-def with_model_retries(runnable, attempt):
+def with_model_retries(runnable):
     def should_retry(exc):
-        return is_transient(exc) and not attempt.cooldown
+        if not is_transient(exc):
+            return False
+        if isinstance(exc, APIStatusError):
+            return retry_after(exc.response.headers.get("Retry-After")) is None
+        return True
 
     return runnable.with_retry(
         retry_if_exception_type=should_retry,
@@ -60,26 +63,18 @@ class InjectedFailure(RoutingError):
 
 
 async def invoke_fallback(failure, primary_attempt, body):
+
     primary_model = primary_attempt.model
     request_id = primary_attempt.request_id
-    context = primary_attempt.context
+    request_context = primary_attempt.request_context
 
-    circuit_already_open = isinstance(failure, CircuitOpen) and primary_attempt.last_failure is None
-    if not circuit_already_open:
-        context.exclude(primary_model)
+    request_context.begin_fallback(primary_model)
     try:
         model = await resolve_eligible_model(
-            context=context,
+            request_context=request_context,
             body=body,
-            fallback=True,
-            skip=primary_model,
+            requested_llm_model=body["model"],
         )
-    except CircuitOpen as exc:
-        if isinstance(failure, CircuitOpen):
-            raise CircuitOpen(min(exc.seconds, failure.seconds)) from exc
-        if primary_attempt.cooldown:
-            raise CircuitOpen(min(exc.seconds, primary_attempt.cooldown)) from exc
-        raise
     except TokenLimitError:
         raise
     except ValueError as exc:
@@ -88,12 +83,13 @@ async def invoke_fallback(failure, primary_attempt, body):
 
     log.fallback_selected(request_id, primary_model, failure, model)
     client = MODEL_REGISTRY[model]["client"]
+
+    # tracing
     attempt = ModelAttempt(
         client=client,
         model=model,
         transactions=primary_attempt.transactions,
-        context=context,
-        is_fallback=True,
+        request_context=request_context,
     )
     return await attempt.invoke({**body, "model": model})
 
@@ -142,9 +138,7 @@ class ModelAttempt:
     client: Any
     model: str
     transactions: RequestTransactions
-    context: RequestContext
-    is_fallback: bool = False
-    cooldown: int | None = None
+    request_context: RequestContext
     retries: int = 0
     last_failure: float | None = None
     reason: int | str | None = None
@@ -155,10 +149,10 @@ class ModelAttempt:
 
     async def reserve_payload(self, payload):
         entry = MODEL_REGISTRY[self.model]
-        input_tokens = self.context.input_tokens.get(self.model)
+        input_tokens = self.request_context.input_tokens.get(self.model)
         requested_limit = payload.get("max_completion_tokens") or payload.get("max_tokens")
         output_limit = _output_token_limit(entry, input_tokens, requested_limit)
-        output_tokens = output_limit * payload.get("n", 1)
+        output_tokens = output_limit * payload.get("n", 1) # number of alternate response
         total_tokens = (input_tokens or 0) + output_tokens
         if total_tokens > 2**63 - 1:
             raise TokenLimitError("Requested token count is too large.")
@@ -180,7 +174,7 @@ class ModelAttempt:
             estimated_usd=estimated_usd,
             owner=UUID(hex=attempt_id),
         )
-        if hold.limited and not requested_limit:
+        if hold.has_budget_limit and not requested_limit:
             return {**payload, "max_completion_tokens": output_limit}
         return payload
 
@@ -195,7 +189,7 @@ class ModelAttempt:
 
         for name, entry in MODEL_REGISTRY.items():
             if entry.get("provider", name) == target:
-                self.context.exclude(name)
+                self.request_context.exclude(name)
         raise InjectedFailure()
 
     async def _record_failure(self, error, started, label):
@@ -209,33 +203,18 @@ class ModelAttempt:
         with CancelScope(shield=True):
             await persist_attempt(self.transactions, actual_tokens)
 
-        if isinstance(error, APIStatusError) and is_transient(error):
-            self.cooldown = retry_after(error.response.headers.get("Retry-After"))
-            if self.cooldown and self.context.breaker:
-                await self.context.breaker.open(self.model, self.cooldown)
-
         self.last_failure = perf_counter()
         self.reason = getattr(error, "status_code", type(error).__name__)
         log.attempt_failed(self.request_id, label, self.reason, started)
 
     async def invoke(self, payload):
-        breaker = self.context.breaker
-        if breaker:
-            blocked = await breaker.blocked([self.model])
-            if self.model in blocked:
-                raise CircuitOpen(blocked[self.model])
-
         if self.last_failure is not None:
             self.retries += 1
             log.retry(self, MAX_RETRIES)
 
-        self.transactions.start_attempt(self.model, self.is_fallback)
+        self.transactions.start_attempt(self.model, self.request_context)
         if self.transactions.budget:
             payload = await self.reserve_payload(payload)
-
-        effort = MODEL_REGISTRY[self.model].get("tool_reasoning_effort")
-        if effort and payload.get("tools") and payload.get("reasoning_effort") is None:
-            payload = {**payload, "reasoning_effort": effort}
 
         label = log.attempt_started(self, MAX_RETRIES)
         started = perf_counter()
@@ -255,71 +234,43 @@ class ModelAttempt:
         return self.model, started, result
 
 
-async def resolve_primary_model(body, request_id, context):
-    requested = body["model"]
-    # User Requested client is not there
-    if requested in MODEL_REGISTRY and MODEL_REGISTRY[requested]["client"] is None:
-        context.exclude(requested)
+async def resolve_primary_model(body, request_id, request_context):
+    requested_llm_model = body["model"]
+    if requested_llm_model in MODEL_REGISTRY and MODEL_REGISTRY[requested_llm_model]["client"] is None:
+        request_context.exclude(requested_llm_model)
         raise RoutingError(503, "Set the model endpoint and API key in .env.")
 
     try:
-        model = await resolve_eligible_model(context, body)
+        model = await resolve_eligible_model(
+            request_context=request_context,
+            body=body,
+            requested_llm_model=requested_llm_model,
+        )
     except TokenLimitError:
         raise
     except ValueError as exc:
         raise RoutingError(503, str(exc)) from exc
     client = MODEL_REGISTRY[model]["client"]
-    log.resolved(request_id, body["model"], model, len(body["messages"]), bool(body.get("stream")))
+    log.resolved(request_id, requested_llm_model, model, len(body["messages"]), bool(body.get("stream")))
     return model, client
 
 
-async def invoke_primary(
-    body,
-    transactions,
-    *,
-    fallback=True,
-    metrics=None,
-    breaker=None,
-    cache=None,
-):
-    context = RequestContext(
-        metrics=metrics,
-        breaker=breaker,
-        cache=cache,
-        routing_policy=transactions.routing_policy,
-    )
-
-    try:
-        model, client = await resolve_primary_model(body, transactions.request_id, context)
-    except CircuitOpen as exc:
-        requested = body["model"]
-        if not fallback or requested not in MODEL_REGISTRY:
-            raise
-        skipped = ModelAttempt(
-            client=None,
-            model=requested,
-            transactions=transactions,
-            context=context,
-        )
-        return await invoke_fallback(exc, skipped, body)
-
-    if cache and cache.hit is not None:
-        transactions.cache_hit = True
-        return model, None, cache.hit
+async def invoke_primary(body, transactions, *, request_context: RequestContext):
+    model, client = await resolve_primary_model(body, transactions.request_id, request_context)
 
     attempt = ModelAttempt(
         client=client,
         model=model,
         transactions=transactions,
-        context=context,
+        request_context=request_context,
     )
-    primary = with_model_retries(RunnableLambda(attempt.invoke, name=model), attempt)
+    primary = with_model_retries(RunnableLambda(attempt.invoke, name=model))
     try:
         return await primary.ainvoke({**body, "model": model})
-    except (CircuitOpen, InjectedFailure, APIConnectionError, APIStatusError) as exc:
+    except (InjectedFailure, APIConnectionError, APIStatusError) as exc:
         # Dispatch once so failures from the alternate reach the caller unchanged.
-        if not fallback:
+        if not request_context.fallback_enabled:
             raise
-        if isinstance(exc, (CircuitOpen, InjectedFailure)) or is_transient(exc):
+        if isinstance(exc, InjectedFailure) or is_transient(exc):
             return await invoke_fallback(exc, attempt, body)
         raise

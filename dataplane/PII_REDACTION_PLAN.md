@@ -82,8 +82,8 @@ the README. Decide separately whether to block non-text inputs on this route.
 
 - Detector or anonymizer failure returns a generic HTTP 503 with X-Request-ID.
   Invalid supported input structures return 400. Never fall back to raw text.
-- Keep the failed request row and zero provider attempts. No provider retries,
-  model cooldown, or model cost should arise from a local redaction failure.
+- Keep the failed request row and zero provider attempts. No provider retries
+  or model cost should arise from a local redaction failure.
 - Keep raw prompts, matched values, exception text containing input, and
   replacement maps out of logs, traces, Redis and PostgreSQL. Audit validation
   errors and tracing hooks as well as the provider boundary. Record only

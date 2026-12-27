@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from openai.types.chat import ChatCompletion
 
 from .gateway import app
+from app.routing.request_context import RequestContext
 from app.routing.routing_policy import MODEL_REGISTRY, config, rank_models, resolve_model
 
 
@@ -52,10 +53,11 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(resolve_model("speed", items), "Custom")
         self.assertEqual(resolve_model("cheapest", items), "Custom")
         self.assertEqual(resolve_model("Missing", items), "Missing")
-        self.assertEqual(resolve_model("Missing", items, fallback=True), "Custom")
-        self.assertEqual(resolve_model("Cheap", fallback=True), "Cheap")
+        request_context = RequestContext(is_fallback=True)
+        self.assertEqual(resolve_model("Missing", items, request_context=request_context), "Custom")
+        self.assertEqual(resolve_model("Cheap", request_context=request_context), "Cheap")
         with self.assertRaises(ValueError):
-            resolve_model("Missing", [], fallback=True)
+            resolve_model("Missing", [], request_context=request_context)
 
     def test_concurrent_completions_keep_separate_retry_state(self):
         both_started = asyncio.Barrier(2)

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.hourly_budget import HourlyBudget
 from app.models import Attempt, ChatRequest
+from app.routing.request_context import RequestContext
 
 
 @dataclass
@@ -46,18 +47,17 @@ class RequestTransactions:
     status_code: int | None = None
     budget: HourlyBudget | None = None
     attempts: list[Transaction] = field(default_factory=list)
-    cache_hit: bool = False
     routing_policy: str | None = None
     fail_provider: str | None = None
 
-    def start_attempt(self, model, is_fallback):
+    def start_attempt(self, model, request_context: RequestContext):
         row = Transaction(
             request_id=self.request_id,
             team_id=self.team_id,
             requested_model=self.requested_model,
             model_name=model,
             attempt_number=len(self.attempts) + 1,
-            is_fallback=is_fallback,
+            is_fallback=request_context.is_fallback,
             stream=self.stream,
         )
         self.attempts.append(row)

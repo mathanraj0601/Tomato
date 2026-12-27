@@ -6,8 +6,7 @@ Implementation notes. See README.md for active defaults and operational queries.
 
 Enforce one fixed UTC hour per team across all chat deployments and gateway
 instances. Use PostgreSQL for reservation and settlement. No Redis reads or
-historical aggregates are needed for the budget check. Existing team RPM,
-provider cooldowns and model metrics keep their current Redis behavior.
+historical aggregates are needed for the budget check. Team RPM enforcement continues to use Redis.
 
 Each client request can have several sequential provider attempts. Only one
 attempt can own a request reservation at any instant. Parallel hedging would
@@ -55,7 +54,7 @@ downgrade SQL before deployment.
 | --- | --- |
 | `app/routes/chat.py` | Keep authentication, RPM and the initial committed request row. Inject a budget service using the gateway engine/session factory. Replace unconditional final history writes with a guarded finalizer. |
 | `app/routing/context_window.py` | Share token counting and output validation. Produce an estimate for the selected deployment using the exact sanitized payload, including tools and response schemas. |
-| `app/routing/model_chain.py` | In `ModelAttempt.invoke()`, check the circuit, allocate attempt ID, estimate, reserve, commit, then call the provider. Use this path for primary, retry and fallback. |
+| `app/routing/model_chain.py` | In `ModelAttempt.invoke()`, allocate attempt ID, estimate, reserve, commit, then call the provider. Use this path for primary, retry and fallback. |
 | `app/hourly_budget.py` (new) | Own bucket initialization, guarded reservation, settlement and typed budget errors. Each operation uses a short independent transaction. |
 | `app/routing/transactions.py` | Extract attempt-to-row conversion. Persist each attempt at settlement. Keep in-memory attempts for routing and reporting. Remove duplicate batch insertion in `finish_request()`. |
 | `app/routing/request_helper.py` and `report.py` | Normalize provider usage independently of price calculation. Supply actual token totals and attempt details to settlement. |
@@ -119,7 +118,7 @@ RETURNING reserved_tokens, token_limit;
 
 Use a separate non-transient `HourlyBudgetExceeded` exception. Return HTTP 429
 with `error.code = hourly_token_budget_exceeded` and Retry-After in seconds
-to the next UTC hour. Never open the provider circuit or invoke fallback for
+to the next UTC hour. Never invoke fallback for
 this local denial. Finalize the request as failed and retain prior attempts.
 
 ## 5. Settlement and history

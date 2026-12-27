@@ -78,7 +78,7 @@ def build_topic_filter():
                        os.getenv("TOPIC_EMBEDDING_VERSION"))
 
 
-async def check_blocked_topics(messages, team_id, topics, topic_filter, *, vector_session, cache=None):
+async def check_blocked_topics(messages, team_id, topics, topic_filter, *, vector_session):
     if not topics:
         return False
     text = latest_text(messages)
@@ -88,8 +88,6 @@ async def check_blocked_topics(messages, team_id, topics, topic_filter, *, vecto
         raise RuntimeError("Topic filtering requires a PostgreSQL session")
 
     [vector] = await topic_filter.embed([text])
-    if cache is not None:
-        cache.vector = vector
 
     score = await nearest_score(
         session=vector_session,

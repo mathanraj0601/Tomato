@@ -1,0 +1,245 @@
+
+
+/* Tomato: one shared RPM limit per team; per-model capacity is informational. */
+:root { color-scheme: light; }
+html, body { margin: 0; min-height: 100%; background: #f7f8fa; }
+#tomato {
+  --heading: #172033; --ink: #263244; --model: #344256;
+  --muted: #667085; --line: #e5e9ef; --red: #c82e35;
+  --bg: #f7f8fa; --green: #237149; --surface: #fff;
+  min-height: 100vh; color: var(--ink); background: var(--bg);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overflow-x: clip; -webkit-font-smoothing: antialiased;
+}
+#tomato * { box-sizing: border-box; }
+#tomato button, #tomato input, #tomato select { font: inherit; }
+#tomato button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 9px 14px; white-space: nowrap; cursor: pointer;
+  border: 1px solid #d9dfe7; border-radius: 8px; background: white;
+  color: var(--ink); font-weight: 600; line-height: 20px;
+  transition: background .15s, border-color .15s, color .15s;
+}
+#tomato button:hover:not(:disabled) { background: #f3f5f7; border-color: #c7ced8; }
+#tomato button:disabled { opacity: .48; cursor: not-allowed; }
+#tomato button.primary { background: var(--red); border-color: var(--red); color: white; }
+#tomato button.primary:hover:not(:disabled) { background: #ad252c; border-color: #ad252c; }
+#tomato button.danger { color: #b4232b; }
+#tomato button.danger:hover:not(:disabled) { background: #fff1f2; border-color: #ffdade; }
+#tomato button.ghost { border-color: transparent; background: transparent; }
+#tomato .icon { width: 17px; height: 17px; flex: 0 0 auto; }
+#tomato button.icon-button { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 6px; border-color: transparent; background: transparent; color: #667085; }
+#tomato button.icon-button:hover { color: var(--ink); background: #eef1f5; border-color: transparent; }
+#tomato button.icon-button.copied { color: var(--green); background: #eaf5ee; }
+#tomato :focus-visible { outline: 3px solid #eca6aa; outline-offset: 2px; }
+#tomato input:not([type=checkbox]), #tomato select {
+  min-width: 0; min-height: 44px; border: 1px solid #cfd6e0; border-radius: 8px;
+  padding: 10px 12px; color: var(--ink); background: white; line-height: 22px;
+}
+#tomato input::placeholder { color: #768191; opacity: 1; }
+#tomato input[type=checkbox] { accent-color: var(--red); width: 17px; height: 17px; margin: 2px 0 0; flex-shrink: 0; }
+#tomato input:disabled { background: #f4f6f8; color: #8792a2; }
+#tomato input[aria-invalid=true] { border-color: #c82e35; }
+#tomato h1, #tomato h2, #tomato h3, #tomato p { margin: 0; }
+#tomato h1 { color: var(--heading); font-size: 28px; font-weight: 700; letter-spacing: -.7px; line-height: 36px; }
+#tomato h2 { color: var(--heading); font-size: 22px; font-weight: 650; letter-spacing: -.45px; line-height: 29px; }
+#tomato h3 { color: var(--heading); font-size: 15px; font-weight: 650; }
+#tomato small, #tomato .muted { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 18px; }
+#tomato .muted { font-size: 13px; line-height: 20px; }
+#tomato .header { background: white; border-bottom: 1px solid var(--line); }
+#tomato .bar, #tomato .nav, #tomato main { max-width: 1344px; margin: auto; padding-left: 32px; padding-right: 32px; }
+#tomato .bar { display: flex; align-items: center; gap: 12px; min-height: 72px; }
+#tomato .brand { display: flex; align-items: center; gap: 10px; color: var(--heading); font-size: 21px; letter-spacing: -.5px; font-weight: 750; }
+#tomato .brand svg { width: 34px; height: 34px; }
+#tomato .workspace { border-left: 1px solid var(--line); padding-left: 16px; margin-left: 4px; color: var(--muted); font-size: 13px; }
+#tomato .spacer { flex: 1; min-width: 0; }
+#tomato .avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #eef1f5; color: #475467; font-size: 11px; font-weight: 700; }
+#tomato .admin-label { font-size: 13px; }
+#tomato .nav { display: flex; gap: 28px; }
+#tomato .nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 12px 0 14px; color: var(--muted); }
+#tomato .nav button.active { border-bottom-color: var(--red); color: var(--red); }
+#tomato main { padding-top: 36px; padding-bottom: 36px; }
+#tomato .row { display: flex; align-items: center; gap: 12px; }
+#tomato .wrap { flex-wrap: wrap; }
+#tomato .between { justify-content: space-between; }
+#tomato .page-head { margin-bottom: 28px; }
+#tomato .page-head p { margin-top: 6px; }
+#tomato .panel { background: white; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+#tomato .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+#tomato .toolbar > strong { color: var(--heading); font-weight: 650; }
+#tomato .search { display: flex; align-items: center; gap: 8px; flex: 1; max-width: 330px; border: 1px solid #cfd6e0; border-radius: 8px; padding: 0 12px; background: white; }
+#tomato .search input { width: 100%; min-height: 40px; border: 0; padding: 8px 0; outline: none; }
+#tomato .search:focus-within { outline: 2px solid #eca6aa; outline-offset: 1px; }
+#tomato .search svg { width: 16px; height: 16px; color: var(--muted); flex-shrink: 0; }
+#tomato .toolbar select { min-height: 42px; padding: 8px 12px; }
+#tomato .scroll { overflow-x: auto; }
+#tomato table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+#tomato th { color: #596579; background: #f8f9fb; font-size: 12px; font-weight: 600; white-space: nowrap; }
+#tomato td, #tomato th { padding: 16px 20px; border-bottom: 1px solid #edf0f4; vertical-align: middle; }
+#tomato th { padding-top: 12px; padding-bottom: 12px; }
+#tomato tbody tr { height: 84px; }
+#tomato tbody tr:hover { background: #fcfcfd; }
+#tomato tr:last-child td { border-bottom: 0; }
+#tomato td strong { font-weight: 600; }
+#tomato td small { display: block; margin-top: 4px; }
+#tomato .numeric { text-align: right; }
+#tomato .model-name { display: block; color: var(--model); font-size: 14px; font-weight: 600; line-height: 20px; }
+#tomato .model-subtitle { display: block; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 18px; margin-top: 4px; }
+#tomato .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: -.2px; }
+#tomato .name-copy, #tomato .id-copy { display: flex; align-items: center; gap: 6px; }
+#tomato .name-copy > strong { color: var(--heading); overflow-wrap: anywhere; }
+#tomato .id-copy { margin-top: 2px; color: var(--muted); }
+#tomato .name-copy .icon-button, #tomato .id-copy .icon-button { width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 5px; }
+#tomato .id-copy .icon { width: 14px; height: 14px; }
+#tomato .allowed-models { display: grid; gap: 5px; min-width: 118px; }
+#tomato .team-rpm { white-space: nowrap; }
+#tomato .status { display: inline-flex; align-items: center; gap: 7px; color: var(--green); font-size: 12px; font-weight: 600; white-space: nowrap; }
+#tomato .status:before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+#tomato .status.off { color: #697586; }
+#tomato .tags { display: flex; gap: 8px; flex-wrap: wrap; }
+#tomato .tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; background: #f0f3f7; color: #475467; border-radius: 6px; font-size: 12px; line-height: 20px; max-width: 100%; }
+#tomato .tag-label { overflow-wrap: anywhere; min-width: 0; }
+#tomato .footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--line); }
+#tomato .num { color: var(--heading); font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+#tomato .empty { text-align: center; padding: 40px 16px; color: var(--muted); }
+#tomato .note { margin-top: 16px; color: var(--muted); font-size: 12px; }
+/* Anchor dialogs so adding a topic does not move the heading or earlier fields. */
+#tomato dialog {
+  position: fixed; inset: 24px 0 auto; margin: 0 auto; padding: 0;
+  width: min(688px, calc(100% - 32px)); max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px); overflow: hidden;
+  border: 1px solid #e1e5eb; border-radius: 14px;
+  color: var(--ink); background: white; box-shadow: 0 24px 70px #11182730;
+}
+#tomato dialog[open] { display: flex; flex-direction: column; }
+#tomato dialog::backdrop { background: #17203369; }
+#tomato dialog.compact { width: min(480px, calc(100% - 32px)); }
+#tomato dialog form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+#tomato .modal-head { display: flex; align-items: flex-start; gap: 12px; flex-shrink: 0; padding: 22px 24px; border-bottom: 1px solid var(--line); }
+#tomato .modal-head p { margin-top: 6px; }
+#tomato .modal-body { display: grid; align-content: start; gap: 24px; padding: 24px; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+#tomato .modal-foot { display: flex; justify-content: flex-end; gap: 10px; flex-shrink: 0; padding: 16px 24px; border-top: 1px solid var(--line); background: white; }
+#tomato .field { display: grid; gap: 8px; }
+#tomato .field > label, #tomato .field-title { color: var(--heading); font-size: 13px; font-weight: 600; line-height: 20px; }
+#tomato .field > label small { margin-left: 4px; }
+#tomato .section-label { display: grid; gap: 4px; }
+#tomato .field input:not([type=checkbox]), #tomato .field select { width: 100%; }
+#tomato .model-list { border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+#tomato .model-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+#tomato .model-row:last-child { border-bottom: 0; }
+#tomato .model-row.selected { background: #fbfcfe; }
+#tomato .model-check { display: flex; align-items: flex-start; gap: 10px; min-width: 0; cursor: pointer; }
+#tomato .model-check > span { min-width: 0; }
+#tomato .model-check .model-subtitle { margin-top: 4px; }
+#tomato .capacity-number { display: flex; align-items: baseline; gap: 4px; justify-content: flex-end; }
+#tomato .capacity-number strong { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+#tomato .total { padding: 12px 14px; background: #f6f8fa; border-radius: 8px; }
+#tomato .total > span { font-size: 13px; }
+#tomato .topics-field { gap: 8px; }
+#tomato .topic-entry { display: flex; gap: 8px; }
+#tomato .topic-entry input { flex: 1; min-width: 0; }
+#tomato .topic-entry button { min-height: 44px; }
+#tomato #topics:empty { display: none; }
+#tomato #topics .tag { min-height: 32px; padding: 2px 4px 2px 10px; gap: 8px; }
+#tomato #topics .tag button { width: 28px; height: 28px; min-height: 28px; min-width: 28px; padding: 5px; background: transparent; border: 0; color: #596579; }
+#tomato #topics .tag button:hover { background: #e1e6ed; }
+#tomato #topics .icon { width: 14px; height: 14px; }
+#tomato .error { color: #b4232b; font-size: 12px; }
+#tomato .error:empty { display: none; }
+#tomato .notice { padding: 12px 14px; border: 1px solid #ead8b6; background: #fffbf1; color: #77561c; border-radius: 8px; font-size: 13px; line-height: 20px; }
+#tomato .notice.destructive { display: flex; align-items: flex-start; gap: 10px; background: #fff6f6; border-color: #f4d7da; color: #982a32; }
+#tomato .notice.destructive .icon { margin-top: 2px; }
+#tomato .secret { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #f8f9fb; }
+#tomato .secret code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+#tomato .success-mark { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #e9f5ee; color: var(--green); font-size: 22px; flex-shrink: 0; }
+#tomato .identity-card { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 9px; background: #f8f9fb; }
+#tomato .identity-card .name-copy { gap: 8px; }
+#tomato .identity-card .name-copy > strong { font-size: 16px; }
+#tomato .identity-card .id-copy { margin-top: 0; }
+#tomato .confirm-help { min-height: 36px; }
+#tomato .confirm-help.valid { color: var(--green); }
+#tomato .login { max-width: 410px; margin: 48px auto; padding: 32px; border: 1px solid var(--line); border-radius: 14px; background: white; }
+#tomato .login > .muted { margin-top: 6px; }
+#tomato .login form { display: grid; gap: 20px; margin-top: 28px; }
+#tomato .login .demo { margin-top: 24px; padding: 12px 14px; border-radius: 8px; background: #f7f8fa; }
+#tomato .password-control { position: relative; }
+#tomato .password-control input { padding-right: 50px; }
+#tomato .password-control button { position: absolute; right: 4px; top: 4px; width: 36px; height: 36px; min-height: 36px; }
+#tomato .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10; max-width: calc(100% - 32px); padding: 12px 16px; background: #202a37; color: white; border-radius: 8px; font-size: 13px; box-shadow: 0 4px 15px #0002; }
+#tomato .toast:empty { display: none; }
+#tomato .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media(max-width: 650px) {
+  #tomato .bar, #tomato .nav, #tomato main { padding-left: 16px; padding-right: 16px; }
+  #tomato .bar { min-height: 64px; gap: 8px; }
+  #tomato .workspace, #tomato .admin-label { display: none; }
+  #tomato main { padding-top: 24px; }
+  #tomato h1 { font-size: 24px; line-height: 32px; }
+  #tomato h2 { font-size: 20px; line-height: 27px; }
+  #tomato .page-head { align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+  #tomato .toolbar { padding: 12px; }
+  #tomato .search { max-width: none; min-width: 130px; }
+  #tomato td, #tomato th { padding: 14px; }
+  #tomato dialog { inset-block-start: 12px; width: calc(100% - 24px); max-height: calc(100dvh - 24px); }
+  #tomato dialog.compact { width: min(480px,calc(100% - 24px)); }
+  #tomato .modal-head { padding: 18px 16px; }
+  #tomato .modal-body { padding: 20px 16px; gap: 24px; }
+  #tomato .modal-foot { padding: 14px 16px; }
+  #tomato .model-row,     #tomato .model-check { gap: 8px; }
+  #tomato .model-row .model-subtitle { font-size: 11px; line-height: 16px; }
+  #tomato .capacity-number { gap: 3px; }
+  #tomato .capacity-number small { font-size: 11px; }
+    #tomato .model-row .model-name { font-size: 13px; }
+  #tomato .login { margin: 24px auto; padding: 24px; }
+  #tomato .name-copy .icon-button, #tomato .id-copy .icon-button { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+}
+
+/* Shared RPM: capacity figures inform the admin, without per-model assignments. */
+#tomato .capacity-panel { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#tomato .capacity-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; background: #f7f9fc; border-bottom: 1px solid var(--line); }
+#tomato .capacity-heading > div:first-child { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#tomato .capacity-label { color: var(--heading); font-size: 13px; font-weight: 600; }
+#tomato .estimate-badge { display: inline-flex; vertical-align: middle; align-items: center; padding: 2px 7px; border: 1px solid #d9e1eb; border-radius: 5px; color: #596579; background: #fff; font-size: 10px; font-weight: 500; line-height: 16px; letter-spacing: .1px; white-space: nowrap; }
+#tomato .capacity-value { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#tomato .capacity-value strong { color: var(--heading); font-size: 28px; line-height: 32px; font-weight: 650; letter-spacing: -.7px; }
+#tomato .capacity-value > span { color: var(--muted); font-size: 12px; font-weight: 500; }
+#tomato .shared-model-list { border: 0; border-radius: 0; }
+#tomato .capacity-calculation { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; column-gap: 6px; row-gap: 4px; padding: 11px 16px; border-top: 1px solid var(--line); background: #fafbfc; color: var(--muted); font-size: 11px; }
+#tomato .capacity-calculation strong { color: var(--ink); font-weight: 600; }
+#tomato .rpm-control { position: relative; }
+#tomato .rpm-control input { padding-right: 145px; font-variant-numeric: tabular-nums; }
+#tomato .rpm-control > span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; pointer-events: none; }
+#tomato .allocation-preview { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; background: #f6f8fa; border-radius: 7px; font-size: 12px; color: var(--muted); }
+#tomato .allocation-preview[hidden] { display: none; }
+#tomato .allocation-preview strong { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#tomato .pool-summary { display: grid; grid-template-columns: repeat(3,1fr); gap: 24px; padding: 22px 20px; background: #fff; border-bottom: 1px solid var(--line); }
+#tomato .pool-summary > div { display: grid; align-content: start; gap: 7px; }
+#tomato .pool-summary > div > span { color: var(--muted); font-size: 12px; }
+#tomato .pool-summary > div > strong { color: var(--heading); font-size: 24px; font-weight: 650; line-height: 30px; }
+#tomato .pool-summary small { display: inline; margin: 0; font-size: 12px; }
+@media(max-width:650px) {
+  #tomato .pool-summary { gap: 16px; padding: 18px 14px; }
+  #tomato .pool-summary > div > span { min-height: 36px; }
+  #tomato .pool-summary .estimate-badge { margin-top: 4px; }
+  #tomato .capacity-heading { padding: 14px 12px; }
+  #tomato .capacity-heading > div:first-child { gap: 5px; }
+  #tomato .capacity-calculation { padding: 10px 12px; }
+  #tomato .capacity-number { display: grid; gap: 1px; text-align: right; }
+  #tomato .capacity-number small { font-size: 10px; }
+  #tomato .allocation-preview { align-items: flex-start; }
+}
+
+@media(prefers-reduced-motion: reduce) { #tomato button { transition: none; } }
+
+#tomato .pool-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#tomato .secret, #tomato .tag, #tomato strong { overflow-wrap: anywhere; }
+#tomato .secret { user-select: all; }
+#tomato td small, #tomato .modal-body small { display: block; color: var(--muted); }
+#tomato .icon-button { width: auto; min-width: 32px; }
+
+#tomato .hourly-budget { min-width: 174px; font-variant-numeric: tabular-nums; }
+#tomato .hourly-budget small { display: block; font-size: 12px; margin-top: 3px; white-space: nowrap; }
+#tomato .token-track { display: flex; height: 6px; border-radius: 4px; background: #e9edf3; overflow: hidden; margin: 5px 0 7px; }
+#tomato .token-track span:first-child { background: #3567ac; }
+#tomato .token-track span:last-child { background: #df962f; }
+#tomato .budget-alert { color: var(--red); }
+#tomato .hourly-budget .budget-next { color: #805200; font-weight: 600; }

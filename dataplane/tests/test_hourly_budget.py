@@ -11,8 +11,21 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import build_engine
-from app.hourly_budget import BudgetExceeded, HourlyBudget
+from app.hourly_budget import BudgetExceeded, BudgetUnavailable, HourlyBudget, usd_to_inr
 from app.models import Attempt, ChatRequest, Team, TeamHourlyBudget as Bucket
+
+
+def test_usd_to_inr(monkeypatch):
+    monkeypatch.setenv("USD_TO_INR_RATE", "90")
+    assert usd_to_inr(0.1) == Decimal("9")
+    assert usd_to_inr(1, rate=Decimal("88.5")) == Decimal("88.5")
+    assert usd_to_inr(Decimal("1e-12")) == Decimal("1e-10")
+
+
+@pytest.mark.parametrize("usd", [-1, float("nan"), float("inf"), 10**10])
+def test_invalid_usd_amounts(usd):
+    with pytest.raises(BudgetUnavailable):
+        usd_to_inr(usd, rate=Decimal("90"))
 
 
 @pytest.mark.asyncio

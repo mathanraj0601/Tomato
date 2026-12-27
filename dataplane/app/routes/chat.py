@@ -14,9 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.routing.circuit_breaker import CircuitBreaker
 from app.routing.completion import complete
-from app.routing.model_metrics import MetricsLoader
 from app.routing.registry import provider_names
 from app.auth import resolve_team
 from app.database import get_session
@@ -108,7 +106,7 @@ async def track_request(
         yield history
         if history.status_code != 200:
             status = "failed"
-        elif history.cache_hit or (history.attempts and history.attempts[-1].status == "completed"):
+        elif history.attempts and history.attempts[-1].status == "completed":
             status = "completed"
     except (asyncio.CancelledError, GeneratorExit):
         raise
@@ -127,15 +125,7 @@ async def chat_completions(
     history: RequestTransactions = Depends(track_request),
     team: TeamContext = Depends(require_team),
     session: AsyncSession = Depends(get_session),
-    client: RedisClient | None = Depends(get_redis),
 ) -> Response:
-    metrics = None
-    if session is not None:
-        metrics = MetricsLoader(
-            session=session,
-            client=client,
-        )
-
     history.routing_policy = getattr(team, "routing_policy", None)
     if getattr(request.app.state, "eval_enabled", False):
         action, separator, provider = request.headers.get("X-Tomato-Chaos", "").partition("=")
@@ -144,9 +134,6 @@ async def chat_completions(
     response = await complete(
         body=body or {},
         transactions=history,
-        metrics=metrics,
-        breaker=CircuitBreaker(client=client),
-        redis=client,
         topics=team.blocked_topics,
         topic_filter=getattr(request.app.state, "topic_filter", None),
         vector_session=session,
