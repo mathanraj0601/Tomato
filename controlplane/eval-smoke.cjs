@@ -23,7 +23,7 @@ async function run() {
       calls.push({ body, headers: request.headers() })
       return route.fulfill({
         status: body.fallback ? 200 : 502,
-        headers: { "X-Request-ID": "demo-id" },
+        headers: { "X-Request-ID": "demo-id", "X-Cache-Status": request.headers()["x-tomato-chaos"] ? "BYPASS" : "HIT" },
         json: body.fallback ? { model: "second" } : { error: "Simulated provider failure." },
       })
     })
@@ -52,9 +52,32 @@ async function run() {
     await card.getByText("HTTP 502").waitFor()
     assert.equal(calls[1].headers["x-tomato-chaos"], "fail-provider=openai")
     assert.equal(calls[1].body.fallback, false)
-    assert.equal(calls.length, 2)
-    await page.setViewportSize({ width: 390, height: 844 })
-    assert.ok(await card.evaluate(el => el.scrollWidth <= el.clientWidth))
+    await card.getByText("Cache: BYPASS").waitFor()
+    await card.getByLabel("Fail provider").selectOption({ label: "None (Normal request)" })
+    await card.getByLabel("Allow fallback").check()
+    for (const model of ["second", "auto"]) {
+      await card.getByLabel("Requested model").selectOption(model)
+      await Promise.all([page.waitForResponse(r => r.url().endsWith("/v1/chat/completions")), send.click()])
+      await card.getByText("Cache: HIT").waitFor()
+      const call = calls.at(-1)
+      assert.equal(call.body.model, model)
+      assert.equal(call.headers.authorization, "Bearer test-key")
+      assert.equal(call.headers["x-tomato-chaos"], undefined)
+      assert.equal(call.headers["x-tomato-team-key"], undefined)
+    }
+    assert.equal(calls.length, 4)
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      const cards = await page.locator(".eval-grid > .eval-panel").evaluateAll(
+        nodes => nodes.map(el => el.getBoundingClientRect().toJSON())
+      )
+      assert.equal(cards.length, 3)
+      assert.ok(cards.slice(1).every((card, i) => card.top >= cards[i].bottom))
+      const fits = await page.locator("nav, main, .eval-panel, fieldset").evaluateAll(
+        nodes => nodes.every(el => el.scrollWidth <= el.clientWidth + 1)
+      )
+      assert.ok(fits, "Eval layout overflow at " + width)
+    }
     console.log("Local chaos UI checks passed")
   } finally {
     await browser.close()
