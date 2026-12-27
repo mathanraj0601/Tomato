@@ -95,8 +95,6 @@ Open the URL printed by Vite. For the [refund demo](client-demo/README.md), copy
 | Agent | Mock refund eligibility implemented. No financial transactions |
 | Open work | Prompt versioning, automated model comparisons, schema repair and circuit breaker recovery probes |
 
-See [backend tests](dataplane/README.md), [browser checks](controlplane/README.md) and [deployment](VERCEL_DEPLOYMENT.md).
-
 ## Implemented interfaces
 
 | Access | Method and path |
