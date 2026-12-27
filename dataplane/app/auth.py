@@ -16,12 +16,22 @@ def hash_api_key(api_key: str) -> str:
     return hashlib.sha256(api_key.encode()).hexdigest()
 
 
-async def authenticate_team(api_key: str, session: AsyncSession) -> TeamContext | None:
+async def resolve_team(session: AsyncSession, api_key: str) -> TeamContext | None:
     if not api_key:
         return None
+
     result = await session.execute(
-        select(Team.id.label("team_id"), Team.rpm, Team.monthly_budget)
-        .where(Team.api_key_hash == hash_api_key(api_key))
+        select(
+            Team.id.label("team_id"),
+            Team.rpm,
+            Team.routing_policy,
+            Team.blocked_topics,
+        ).where(
+            Team.api_key_hash == hash_api_key(api_key),
+            Team.revoked_at.is_(None),
+        )
     )
+
     row = result.mappings().one_or_none()
-    return TeamContext.model_validate(row) if row else None
+    team = TeamContext.model_validate(row) if row is not None else None
+    return team

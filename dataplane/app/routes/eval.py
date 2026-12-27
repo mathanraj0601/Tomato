@@ -1,0 +1,28 @@
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_session
+from app.routes.teams import issue_team
+from app.routing.registry import provider_names
+from app.schemas import EvalTeam, TeamCreate
+
+router = APIRouter(prefix="/api/eval")
+
+
+@router.post("/team")
+async def create_eval_team(request: Request, response: Response, body: EvalTeam | None = None,
+                           session: AsyncSession = Depends(get_session)):
+    settings = body or EvalTeam()
+    team = await issue_team(TeamCreate(
+        name=f"eval-{uuid4().hex}", rpm=settings.rpm, hourly_budget_inr=settings.budget_inr,
+        blocked_topics=settings.blocked_topics,
+    ), request, session)
+    response.headers["Cache-Control"] = "no-store"
+    return {"api_key": team.api_key}
+
+
+@router.get("/providers")
+async def providers():
+    return {"providers": provider_names()}

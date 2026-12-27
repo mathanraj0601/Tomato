@@ -12,23 +12,113 @@ uv run alembic upgrade head
 uv run python main.py
 ```
 
-The development server binds to 127.0.0.1:8000. Keep it private because
-team creation is unauthenticated. Anyone with access can issue keys.
+The development server binds to 127.0.0.1:8000. Configure TOMATO_ADMIN_PASSWORD
+and optionally TOMATO_ADMIN_USERNAME in .env before starting the admin API.
+See [control plane setup](../controlplane/README.md). Use HTTPS outside localhost.
 
 ## Create a team
 
 ```powershell
-$team = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/teams -ContentType application/json -Body '{"name":"Engineering","rpm":100,"monthly_budget":500.00}'
+$credential = Get-Credential -UserName admin -Message "Tomato administrator"
+$basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(("{0}:{1}" -f $credential.UserName, $credential.GetNetworkCredential().Password)))
+$team = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/teams -Headers @{Authorization="Basic $basic"} -ContentType application/json -Body '{"name":"Engineering","rpm":100,"hourly_budget_inr":100,"routing_policy":"cheapest","hourly_token_limit":10000}'
 ```
 
 Save `$team.api_key` securely. The response is the only opportunity to
-retrieve it. PostgreSQL stores the SHA-256 digest. Budgets are in USD.
-RPM and budget enforcement are deferred.
+retrieve it. PostgreSQL stores the SHA-256 digest and last four characters. Both hourly limits are optional. Update existing limits directly in PostgreSQL.
 
-Future completion handlers can call
-`await authenticate_team(api_key, session)` from `app.auth` with the raw
-key and an async SQLAlchemy session. It returns the team ID, RPM and
-budget in a TeamContext, or None for an invalid key. Database errors propagate.
+## Hourly token and INR budgets
+
+Use the control plane's Create API key dialog or include `"hourly_token_limit": 10000`
+in the team creation body. An omitted or null limit is unlimited. Zero blocks
+all model calls. The first attempt of each UTC hour snapshots the team's limit.
+Changing a team limit after that point affects the next hour.
+
+The gateway reserves estimated input plus the output cap per choice before
+each provider call. Limited teams without an explicit max_tokens or
+max_completion_tokens receive a default cap of 1024 tokens, configurable
+with GROK_BUDGET_OUTPUT_CAP and LUNA_BUDGET_OUTPUT_CAP. For smaller limits,
+send a lower cap. Budgeted calls require a supported text token estimate.
+A local 429 with code hourly_token_budget_exceeded or hourly_inr_budget_exceeded never triggers fallback.
+Retry-After points to the next hour. An earlier settlement can free capacity.
+
+PostgreSQL reserves tokens and INR in one conditional update per attempt.
+Set USD_TO_INR_RATE to a fixed accounting rate (default 90, no live FX lookup).
+The hold assumes uncached input. Settlement uses reported cached input and
+actual output at the original rate. Confirmed zero usage releases both holds.
+Provider timeouts and missing completion usage charge the estimate. Estimation
+errors can cause actual usage to exceed the reservation. A process crash can
+leave an open hold. Review the provider history before manual reconciliation.
+Never release a hold based on its age alone. Inspect with these queries.
+
+```sql
+SELECT team_id, window_start, token_limit, consumed_tokens, reserved_tokens,
+       budget_inr, consumed_inr, reserved_inr, budget_inr - consumed_inr - reserved_inr AS available_inr,
+       token_limit - consumed_tokens - reserved_tokens AS available_tokens
+FROM team_hourly_budgets ORDER BY window_start DESC;
+
+SELECT id, team_id, status, started_at, budget_window_start, reserved_tokens
+FROM requests WHERE reserved_tokens > 0 ORDER BY started_at;
+```
+
+## Chat completions
+
+Configure UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN with write access.
+Set GROK_MODEL, GROK_ENDPOINT and GROK_API_KEY and/or the corresponding LUNA
+variables for your Azure AI deployments. Restart the server after changes.
+
+```powershell
+$headers = @{Authorization = "Bearer $($team.api_key)"}
+$body = '{"model":"auto","messages":[{"role":"user","content":"Hello"}]}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/v1/chat/completions -Headers $headers -ContentType application/json -Body $body
+```
+
+Use an exact deployment name or a policy. Cheapest ranks by average known
+cost per successful request. Speed ranks by average successful attempt latency. Quality uses
+registry scores, with registry order breaking ties (both scores initially
+unset). Auto and unknown model names use the stored team policy. AUTO_ROUTING_POLICY defaults to quality for new teams.
+Use lowercase policy names in requests. The gateway checks context size,
+streaming and tool support before sending the request. Transient errors
+can trigger two retries and one alternate model. Set fallback to false
+to disable the alternate. Streaming uses server-sent events with [DONE].
+Clients execute tools and submit their results in a subsequent request.
+
+The gateway authenticates the bearer token and charges one RPM slot per
+incoming authenticated request, including invalid model requests. Retries
+and fallback share that slot. See [RPM behavior](RPM_PLAN.md). Responses
+include 200 on success, 401 for bad keys, 429 for exhausted RPM and 503
+for unavailable dependencies. Team identity comes from authentication.
+After authentication and RPM admission, the gateway commits a started row
+in requests. The X-Request-ID response header identifies that row. Each attempt is inserted
+when settled. Success updates request status in the same transaction. A request
+that fails before invoking a provider has no attempts. No prompt or key is
+recorded. The tables use row-level security with owner access. The service
+should run as the migration owner or a role with appropriate policies.
+A process crash or final database failure can leave a started row. See [model metrics](MODEL_METRICS_PLAN.md)
+for aggregation and cache behavior. Metrics span teams and include streaming.
+The last hour is preferred per model. The fallback window is 24 hours.
+Without measured values, speed uses registry latency and cheapest estimates
+the cost of 1,000 input and 1,000 output tokens. Redis caches measured values
+for one hour. A model without history is queried again on the next request.
+
+## Provider cooldowns
+
+A transient provider error with a positive Retry-After delay opens
+`router:unhealthy-model:<deployment>` in Redis and skips same-model retries.
+The gateway checks cooldowns before ranking and before each provider call.
+An eligible alternate can be called once when fallback is enabled. If all
+eligible models are cooling down, the gateway returns 429 and Retry-After.
+A Redis health lookup failure allows routing to continue after team RPM
+admission. Team RPM failures still fail closed.
+
+## Example client
+
+Set TOMATO_API_KEY to a team key in dataplane/.env. The client defaults to
+http://127.0.0.1:18080/v1. For the main.py server set TOMATO_BASE_URL to
+http://127.0.0.1:8000/v1. With both
+deployments configured, run `uv run python client.py` from this directory
+in a second terminal. This sends real requests to the local gateway, including normal, streaming, tool and policy examples. Provider
+charges may apply.
 
 ## Tests
 
@@ -37,3 +127,116 @@ set TEST_POSTGRES_URL to a disposable database URI, set
 POSTGRES_DATABASE_CONNECTION_STRING to that same URI in the test shell,
 run `uv run alembic upgrade head`, then run the tests. Tests insert rows
 and leave them in the disposable database.
+
+## Chat text redaction
+
+The gateway uses local Microsoft Presidio recognizers once before routing,
+token counting and provider calls. Phone numbers, email addresses, Indian
+Aadhaar numbers and PAN identifiers are replaced with typed placeholders.
+Only text in user messages is scanned, including previous turns and multipart
+text. System, developer, assistant and tool messages, tool definitions,
+arguments, metadata and media pass through unchanged, even if they contain
+PII. Malformed user content returns 400. Detection errors return 503 without
+a provider call.
+
+Detection uses the four recognizers directly. Mistyped Aadhaar numbers may
+pass through, and order numbers, SKUs or ordinary words may be masked.
+Do not rely on this filter to protect names, addresses, split identifiers,
+non-string JSON values, protocol identifiers, object keys, media, media URLs
+or generated responses. No mappings are saved. See tests/fixtures/README.md
+for synthetic benchmark provenance.
+
+## Team topic filtering
+
+Install dependencies with uv sync. PostgreSQL needs the vector extension
+available. Migration 0004 runs CREATE EXTENSION IF NOT EXISTS vector. If the
+migration role lacks permission, have the database administrator enable it first.
+
+Configure the TOPIC_EMBEDDING_BASE_URL, API key, model, timeout and similarity
+threshold in .env using .env.example. Use an OpenAI-compatible deployment with
+bearer authentication. Set TOPIC_EMBEDDING_VERSION to a unique, immutable
+deployment identifier (defaults to the model name). Set TOPIC_EMBEDDING_DIMENSIONS
+to validate the provider's output size. The vector column allows different
+sizes across model versions. Change the version whenever the model or size changes.
+Calibrate the cosine threshold in [-1, 1] against labeled prompts for each version.
+
+### Rollout from existing JSON policies
+
+PostgreSQL with pgvector is the only supported topic comparison backend.
+Before serving traffic from an existing installation, pause topic updates and
+run these commands from the dataplane directory with embedding settings configured.
+
+1. Run `uv run alembic upgrade head`.
+2. Run `uv run python -m app.blocked_topics.backfill`. This sends missing normalized
+   topic labels to the configured embedding service. Resolve failures and rerun
+   until successful. Repeat the backfill when changing embedding versions.
+3. Restart the gateway and resume topic updates. Remove obsolete `TOPIC_STORAGE`
+   settings from deployment configuration.
+
+The team JSON list preserves API labels and supplies the expected policy during
+rollout. Each distinct trimmed, casefolded label shares a vector per version.
+The gateway embeds only the latest redacted user text on each filtered request.
+PostgreSQL ranks that team's matching assignments by cosine distance. A score
+at or above the threshold returns 403. Missing mappings, embedding outages and
+query errors return 503. Missing user text returns 400. Requests consume RPM.
+Media and earlier turns are outside the check. Empty policies skip inference.
+No prompt vectors are persisted.
+
+To exercise the database integration test, set TEST_POSTGRES_URL to a dedicated
+test database migrated to 0004 and run uv run pytest tests/test_blocked_topics.py.
+
+## Semantic response cache
+
+Caching is off by default. Configure the existing Upstash REST and topic embedding
+settings, including TOPIC_SIMILARITY_THRESHOLD. Set SEMANTIC_CACHE_TTL_SECONDS
+to a positive lifetime such as 300 and restart. SEMANTIC_CACHE_THRESHOLD defaults
+to 0.97. Calibrate it separately from blocked-topic matching. Similar prompts
+can differ in dates, quantities or intent. Only enable caching where reusing
+an earlier answer within the configured lifetime is acceptable.
+
+After RPM, redaction, policy checks and primary candidate selection, Tomato hashes
+the team ID, requested and resolved models, embedding version, all request options,
+earlier turns and final message metadata with SHA-256. Only the final user text
+is embedded for cache matching. The pgvector policy path reuses that same vector.
+The gateway fetches up to 12 entries under the exact Redis key and computes cosine
+similarity locally. Each entry expires individually, even for frequently used keys.
+Redis stores the prompt vector and original full response, including any sensitive
+text in that response. Use the user parameter to partition end users within a
+team. Without it, identical contexts are shared across that team.
+
+Hits return X-Semantic-Cache: HIT and a new X-Request-ID. The original response
+ID and usage describe the initial generation. Hits consume RPM and skip chat
+token counting, hourly budget reservation and provider attempts. Only successful
+primary responses with one complete text choice and entries up to 64 KiB are
+stored after settlement. Streaming, tools, multimodal messages, redaction changes,
+unknown options and fallback responses bypass storage. Cache errors fall through
+to normal routing. Mandatory RPM and topic checks still apply.
+
+
+## Evaluation deployment
+
+Drain old workers and back up the database before deploying revision 0006.
+Run `uv run alembic upgrade head` from dataplane and restart the gateway.
+The migration preserves old token counts in legacy_monthly_budget for rollback.
+Existing teams start without an INR cap. Only new hourly rows pick up changed caps.
+
+Set TOMATO_EVAL_ENABLED=true only in an isolated evaluation deployment, then
+restart. This allows unauthenticated creation of usable keys. Leave it false
+for normal operation. Disable it and revoke test keys after evaluation.
+Provider IDs default to grok and luna. Configure GROK_PROVIDER and LUNA_PROVIDER
+to share an ID when both routes should fail together. Only enabled providers
+appear in the list.
+
+```powershell
+$base = "http://127.0.0.1:8000"
+$team = Invoke-RestMethod -Method Post -Uri "$base/api/eval/team" -ContentType application/json -Body '{"rpm":10,"budget_inr":100,"blocked_topics":[]}'
+$providers = (Invoke-RestMethod "$base/api/eval/providers").providers
+$headers = @{Authorization="Bearer $($team.api_key)"; "X-Tomato-Chaos"="fail-provider=$($providers[0])"}
+Invoke-RestMethod -Method Post -Uri "$base/v1/chat/completions" -Headers $headers -ContentType application/json -Body '{"model":"auto","messages":[{"role":"user","content":"Hello"}]}'
+```
+
+The team body is optional. Defaults are 60 RPM, unlimited hourly tokens and INR,
+no blocked topics and the configured default policy. For a deterministic failure
+test, request a model belonging to the targeted provider. The header bypasses
+semantic cache and fails only attempts routed to that provider on this request.
+Fallback needs another eligible provider. A simulated failure consumes no budget.

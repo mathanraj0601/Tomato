@@ -1,4 +1,5 @@
 import os
+from math import isfinite
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -10,3 +11,23 @@ def database_url() -> str:
     if not value:
         raise RuntimeError("POSTGRES_DATABASE_CONNECTION_STRING is required")
     return value.replace("postgresql+asyncpg://", "postgresql://", 1)
+
+
+def topic_filter_settings() -> tuple[str, str, str, float, float] | None:
+    base_url = os.getenv("TOPIC_EMBEDDING_BASE_URL")
+    key = os.getenv("TOPIC_EMBEDDING_API_KEY")
+    model = os.getenv("TOPIC_EMBEDDING_MODEL")
+    threshold = os.getenv("TOPIC_SIMILARITY_THRESHOLD")
+    if not base_url or not key or not model or not threshold:
+        return None
+    timeout = float(os.getenv("TOPIC_TIMEOUT_SECONDS", "5"))
+    if not -1 <= float(threshold) <= 1 or not isfinite(timeout) or timeout <= 0:
+        raise ValueError("Invalid topic similarity threshold or timeout")
+    return base_url, key, model, float(threshold), timeout
+
+
+def default_policy():
+    policy = os.getenv("AUTO_ROUTING_POLICY", "quality").strip().lower()
+    if policy not in {"quality", "speed", "cheapest"}:
+        raise ValueError("Invalid AUTO_ROUTING_POLICY")
+    return policy

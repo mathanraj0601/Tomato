@@ -1,0 +1,5 @@
+# Tomato refund redaction benchmark
+
+The fixture in tests/fixtures/refunds.json adapts [PolyAI BANKING77](https://huggingface.co/datasets/PolyAI/banking77) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit to PolyAI and Casanueva et al., 2020. Each source_row is a one-based data record excluding the header in [train.csv](https://github.com/PolyAI-LDN/task-specific-datasets/blob/master/banking_data/train.csv). We trimmed the English messages, added Tomato framing, synthetic identifiers and business references, and annotated expected replacements. No real Tomato records were used. Treat generated values as test data only.
+
+The 80 refund requests and 80 status enquiries include 32 controls, 64 single-identifier and 64 mixed cases. Each type occurs 63 times. Offsets are Python indices with exclusive end. Expected output follows the inserted fields, independently of detection. Mask mistyped IDs too. Preserve order numbers, SKUs and tracking codes. The same three lookalike values recur four times each. This is a balanced diagnostic set, not an estimate of live traffic. Test new formats and held-out prompts before deployment.
